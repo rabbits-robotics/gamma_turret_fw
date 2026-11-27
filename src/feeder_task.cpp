@@ -135,7 +135,7 @@ bool FeederTask::Connect(float now_s)
   const int16_t align = jam_reconnect_ ?
     feeder_.AlignStepsBackward(st.position, robot::FEED_PHASE_OFFSET, robot::FEED_SETTLE_COUNTS) :
     feeder_.AlignSteps(st.position, robot::FEED_PHASE_OFFSET);
-  if (align != 0 && !servo_.Move(align, robot::FEED_SPEED, robot::FEED_ACC)) {
+  if (align != 0 && !servo_.Move(align, robot::FEED_RECOVERY_SPEED, robot::FEED_ACC)) {
     return false;
   }
   taskENTER_CRITICAL(&lock_);
@@ -201,8 +201,7 @@ void FeederTask::Drive(uint32_t now_ms)
   }
   if (steps != 0) {
     talked = true;
-    const uint16_t speed = steps > 0 ? robot::FEED_SPEED : robot::FEED_REVERSE_SPEED;
-    if (servo_.Move(steps, speed, robot::FEED_ACC)) {
+    if (servo_.Move(steps, robot::FEED_STEP_SPEED, robot::FEED_ACC)) {
       taskENTER_CRITICAL(&lock_);
       ++moves_;
       taskEXIT_CRITICAL(&lock_);
@@ -267,8 +266,7 @@ bool FeederTask::Recover(const rabcl::St3215Status & st, float now_s, uint32_t n
 // 復旧の Move（戻し / 進め直し）。通れば true。通らなければ pending_move_ に残す（送れないまま到達と見なすと、その分の球が出ない）
 bool FeederTask::SendRecoveryMove(int16_t move)
 {
-  const uint16_t speed = move > 0 ? robot::FEED_SPEED : robot::FEED_REVERSE_SPEED;
-  const bool ok = servo_.Move(move, speed, robot::FEED_ACC);
+  const bool ok = servo_.Move(move, robot::FEED_RECOVERY_SPEED, robot::FEED_ACC);
   taskENTER_CRITICAL(&lock_);
   if (ok) {
     ++recovery_moves_;

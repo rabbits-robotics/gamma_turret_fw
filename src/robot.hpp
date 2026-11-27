@@ -183,21 +183,21 @@ static_assert(FIRE_IDLE_US < FIRE_PULSE_US, "idle pulse must be below the fire p
 
 // 装填（ST3215 ステップモード、トリガーホイール 8 セル、増速 3:1 = 装填側がサーボの 3 倍）。
 // 1 セル = 4096 / 8 / 3 = 170.67 カウント（非整数。rabcl::Feeder が実数で累積して round の差分を送る）。
-// 100 ms / acc 0 で 10 発/s（2026-11-16 サーボ単体で追従を確認。171 カウントを約 57 ms で動いて約 40 ms 止まる）。
-// acc 0 の行き過ぎ 22 カウント（ホイール 5.8°、許容 ±5.9°）で穴に止まるかはメカ組立後に確認。だめなら 200 ms / acc 254（行き過ぎ 3）に戻す
+// 100 ms / acc 0 で 10 発/s。速度 3000 だと 171 カウントを約 57 ms で動いて約 40 ms 止まる（2026-11-16 サーボ単体で追従を確認、行き過ぎ 22 カウント）。
+// 2026-11-28 金属パーツ版: 操作のステップは 1750 にして 1 セルを周期いっぱい（約 98 ms）かけて動かす。止まらずに回り、球が安定して出る（ユーザー判断）
 constexpr float FEED_CELLS = 8.0f;
 constexpr float FEED_GEAR_RATIO = 3.0f;
 constexpr float FEED_COUNTS_PER_CELL = 4096.0f / FEED_CELLS / FEED_GEAR_RATIO;
 constexpr uint32_t FEED_PERIOD_MS = 100;          // [ms] 1 セルの最短間隔（押し続けたときの連射周期）
-constexpr uint16_t FEED_SPEED = 3000;             // [count/s] 正転の速度（ST3215 の GOAL_SPEED）
-constexpr uint16_t FEED_REVERSE_SPEED = 3000;     // [count/s] 逆転（ジャム復旧）。1500 だと 171 カウントに 114 ms かかって周期に追いつかず溜まる
+constexpr uint16_t FEED_STEP_SPEED = 1750;        // [count/s] L1 / ○ のステップ（ST3215 の GOAL_SPEED）。1 セルが周期とほぼ同じ約 98 ms。1500 は 114 ms で周期に追いつかず溜まる
+constexpr uint16_t FEED_RECOVERY_SPEED = 3000;    // [count/s] ジャム復旧の戻し / 進め直しと起動時の位相合わせ（171 カウントを約 57 ms。2026-11-21 の試験どおり）
 constexpr uint8_t FEED_ACC = 0;                   // 加速度（ST3215 の ACC。0 は加速制限なし）
 constexpr uint32_t FEED_RESPONSE_TIMEOUT_MS = 10;  // [ms] サーボの応答待ち
 constexpr uint32_t FEED_STATUS_PERIOD_MS = 100;   // [ms] 状態（残りステップ・負荷・電流・温度）の読み出し周期
 constexpr uint32_t FEED_FAIL_LIMIT = 5;           // 連続でこれだけ応答が無ければ NOT_READY に戻して再接続
 // 穴の位相: サーボの絶対角（位置モードで読む）が FEED_PHASE_OFFSET + k × FEED_COUNTS_PER_CELL のときホイールの穴がストッパーに合う。
-// 2026-11-21 に組立済み機構で実測（穴に手で合わせて 3951 / 4130 / 4296 → 位相 25.7 / 34.3 / 29.3）。メカを組み替えたら測り直す
-constexpr float FEED_PHASE_OFFSET = 30.0f;        // [count]
+// 試験ビルドで実測（t 0 → m 0 → 穴に手で合わせて r 56 2 を 3 点）。3D プリント版 30（2026-11-21）、金属パーツ版 125（2026-11-28: 1828 / 1490 / 1154 → 位相 120 / 125 / 130）。メカを組み替えたら測り直す
+constexpr float FEED_PHASE_OFFSET = 125.0f;       // [count] 金属パーツ版（2026-11-28 実測）
 // ジャム検知と自動復旧（docs/superpowers/specs/2026-11-21-feeder-jam-recovery-design.md）。
 // 球ありの実測（2026-11-21）: 普段は負荷 −14 % 以下・0.44 A 以下、詰まると −100 %・3.5 A
 constexpr int16_t FEED_JAM_LOAD = 800;              // [0.1 %] |負荷| がこれ以上で詰まり
