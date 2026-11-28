@@ -159,6 +159,10 @@ void CanReceiver::HandleFrame(const rabcl_esp32::CanFrame & frame)
       rabcl::Can::ParseDMMotorFeedback(
         frame.data, info, rabcl::Can::DM3507_PMAX, rabcl::Can::DM3507_VMAX,
         rabcl::Can::DM3507_TMAX, 1.0f);
+      // モータ角 → 関節角（ゼロはストッパー、符号は取り付け向き）
+      info.position_ = robot::PITCH_SIGN * info.position_ + robot::PITCH_ZERO_OFFSET;
+      info.velocity_ *= robot::PITCH_SIGN;
+      info.torque_ *= robot::PITCH_SIGN;
       err = rabcl::Can::DMFeedbackError(frame.data);
       break;
     case robot::MotorType::DM2325:

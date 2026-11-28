@@ -157,10 +157,12 @@ constexpr float YAW_OUTPUT_MAX = 100.0f;  // LK のトルク指令値（電流�
 // 動くので、それより大きくしておく
 constexpr float YAW_RAMP_RATE = 10.0f;
 
-// 首 Pitch（DM3507、MIT 位置制御。beta の値）。モータのゼロは DM のツール（SaveZero）で機体の水平に合わせる。
-// 向きの符号（REP-103: 前が下がると正）は機体に載せてから確定する
+// 首 Pitch（DM3507、MIT 位置制御。beta の値）。関節角 = PITCH_SIGN × モータ角 + PITCH_ZERO_OFFSET（REP-103: 前が下がると正、水平が 0）。
+// モータのゼロは DMTool の SaveZero で見上げ側のストッパー（−15°）に合わせた（2026-11-27）。符号は機体で確認して確定する
+constexpr float PITCH_SIGN = 1.0f;                // モータの正方向が「前が下がる」なら +1、逆なら −1
+constexpr float PITCH_ZERO_OFFSET = -PI_F / 12.0f;  // [rad] モータ角 0 のときの関節角（見上げ −15° のストッパー）
 constexpr float PITCH_KP = 4.0f;    // [Nm/rad] MIT の剛性（0〜500。LSB 約 0.12）
-constexpr float PITCH_KD = 0.2f;    // [Nm s/rad] MIT の減衰（0〜5）
+constexpr float PITCH_KD = 0.4f;    // [Nm s/rad] MIT の減衰（0〜5）。機体で 0.2 は 0.1〜0.25 rad 行き過ぎ、0.6 は静止時に細かく振動（2026-11-28）
 constexpr float PITCH_GRAVITY_FF = 0.0f;  // [Nm] tff = PITCH_GRAVITY_FF × sin(現在角)
 constexpr float PITCH_MIN = -PI_F / 12.0f;  // [rad] 見上げ −15°（URDF の pitch_joint と対）
 constexpr float PITCH_MAX = PI_F / 6.0f;    // [rad] 見下ろし +30°

@@ -329,8 +329,10 @@ bool Controller::BuildPitch(const CommandSnapshot & cmd, rabcl_esp32::CanFrame &
   const float target =
     std::clamp(gimbal_.Solve(desired, cmd.body).pitch, robot::PITCH_MIN, robot::PITCH_MAX);
   const float tff = robot::PITCH_GRAVITY_FF * std::sin(state.info.position_);
+  // 関節角 → モータ角（can_sched の変換の逆）。ゲインは向きに依らない
+  const float motor_target = robot::PITCH_SIGN * (target - robot::PITCH_ZERO_OFFSET);
   rabcl::Can::PrepareDMMotorMITCmd(
-    target, 0.0f, robot::PITCH_KP, robot::PITCH_KD, tff,
+    motor_target, 0.0f, robot::PITCH_KP, robot::PITCH_KD, robot::PITCH_SIGN * tff,
     rabcl::Can::DM3507_PMAX, rabcl::Can::DM3507_VMAX, rabcl::Can::DM3507_TMAX, data);
   FillFrame(robot::JOINTS[robot::PITCH].can_id, data, out);
   {
