@@ -145,7 +145,7 @@ constexpr float LEG_TORQUE_LIMIT = 4.0f;  // [Nm] 超えたらその脚をディ
 constexpr float LEG_TEMP_LIMIT = 80.0f;   // [℃] ロータ温度
 
 // 首 Yaw（MHF5005、LK トルク指令。beta の yaw_pd）
-constexpr float YAW_ZERO_OFFSET = 0.0f;  // [rad] エンコーダ 0 と機体前方のずれ。首の配線後に実測して入れる（beta は 240°）
+constexpr float YAW_ZERO_OFFSET = 1.856f;  // [rad] エンコーダ 0 と機体前方のずれ（2026-11-28 機体で実測: 砲身を正面に手で合わせてエンコーダ 1.856。左に回すと増える）。首の配線後に実測して入れる（beta は 240°）
 // モータ単体（無負荷）で決めた値（2026-11-15）。beta の 5000 / 600 / 2000 は砲塔とギアが付いた状態では発振せず、
 // 単体では激しく発振した。機体に載せたら慣性に合わせて再調整する（上限はバッテリー運転で上げる）
 constexpr float YAW_KP = 50.0f;
