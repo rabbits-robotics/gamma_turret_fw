@@ -165,6 +165,7 @@ void ImuTask::Publish(const rabcl::BNO055Sample & sample, uint32_t request_ms)
   state.valid = true;
   state.time_us = static_cast<int64_t>(request_ms) * 1000;
   state.neck_yaw = controller_.yaw_angle();
+  state.neck_pitch = controller_.pitch_angle();
   store_.Set(state);
 
   rabcl::protocol::Imu imu = {};

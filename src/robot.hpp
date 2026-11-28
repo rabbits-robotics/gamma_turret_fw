@@ -215,8 +215,8 @@ constexpr int16_t FEED_SETTLE_COUNTS = 20;          // [count] |残り| がこ�
 // 実機で確定するまで既定値（本番: 部品面が後ろ・USB-C が左 / 試験: 部品面が上・USB-C が右。README の手順で合わせる）
 // 試験向き（部品面が上・USB-C が右・USB-C を右にして座ったときの奥を前）で確定（2026-11-01）。
 // 本番向き（部品面が後ろ・USB-C が左）に載せたら再確定する。試験向きからの計算値は CONFIG 0x06 / SIGN 0x07 の見込み（未確認）
-constexpr uint8_t IMU_AXIS_MAP_CONFIG = 0x24;   // X→X, Y→Y, Z→Z
-constexpr uint8_t IMU_AXIS_MAP_SIGN = 0x00;
+constexpr uint8_t IMU_AXIS_MAP_CONFIG = 0x18;   // 本番向き（部品面が後ろ・USB-C が左）: X'←X, Y'←Z, Z'←Y。試験向き（部品面が上・USB-C が右）は 0x24 / 0x00。README の見込み 0x06 / 0x07 は pitch +90° になり不正解（2026-11-28）
+constexpr uint8_t IMU_AXIS_MAP_SIGN = 0x01;     // Z' だけ反転。0x07 だと水平面で 180° 回った座標になり pitch とジャイロの符号が逆だった（2026-11-28 機体で実測）
 constexpr float IMU_PITCH_SIGN = 1.0f;          // BNO055 の pitch → REP-103（前が下がると正）。試験向きで確定（前を下げて +0.19 rad）
 constexpr float IMU_ROLL_SIGN = -1.0f;          // BNO055 の roll → REP-103（右が下がると正）。試験向きで確定（右を下げて BNO055 は −0.25 rad）
 // ジャイロ → 機体座標（x 前、y 左、z 上）。body[i] = IMU_GYRO_SIGN[i] * sample.gyro[IMU_GYRO_INDEX[i]]。

@@ -66,6 +66,7 @@ public:
   // 装填のモード（0 停止 / 1 正転 / 2 逆転。途絶で 0）。FeederTask が読む
   uint8_t load_mode() const {return load_mode_;}
   float yaw_angle() const;  // 首 Yaw の関節角（最後のフィードバック）。IMU タスクが計測時刻の値として使う
+  float pitch_angle() const;  // 首 Pitch の関節角（同上）
   JointStatus GetStatus(robot::Joint joint) const;
 
 private:

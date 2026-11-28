@@ -115,6 +115,12 @@ float Controller::yaw_angle() const
   return joints_[robot::YAW].info.position_;
 }
 
+float Controller::pitch_angle() const
+{
+  Critical critical(lock_);
+  return joints_[robot::PITCH].info.position_;
+}
+
 bool Controller::NeedsEnable(robot::Joint joint) const
 {
   if (joint >= robot::JOINT_COUNT || joint == robot::ROLL) {
@@ -423,14 +429,14 @@ void Controller::Tick(int64_t now_us)
   if (use_imu && !imu_used_) {
     // IMU が使えるようになった / 再初期化された / 安定化を入れた: IMU の yaw 基準（モード投入時 = 0）を
     // 今の推定に合わせて繋ぐ。これで切り替えや再初期化で砲塔が跳ばない
-    attitude_.AnchorImu(imu.attitude, rabcl::NeckAngles{imu.neck_yaw, 0.0f, 0.0f});
+    attitude_.AnchorImu(imu.attitude, rabcl::NeckAngles{imu.neck_yaw, imu.neck_pitch, 0.0f});
     last_imu_time_us_ = 0;
   }
   imu_used_ = use_imu;
   if (use_imu) {
     if (imu.time_us != last_imu_time_us_) {
-      // 計測時刻の首角（ImuTask が入れる）。IMU はカメラ側なので引いて胴体の向きにする
-      attitude_.UpdateFromImu(imu.attitude, rabcl::NeckAngles{imu.neck_yaw, 0.0f, 0.0f});
+      // 計測時刻の首角（ImuTask が入れる）。IMU は Yaw と Pitch の先（砲身側）なので両方引いて胴体の向きにする
+      attitude_.UpdateFromImu(imu.attitude, rabcl::NeckAngles{imu.neck_yaw, imu.neck_pitch, 0.0f});
       last_imu_time_us_ = imu.time_us;
     }
   } else if (cmd.wheels_powered) {

@@ -16,6 +16,7 @@ struct ImuState
   bool valid = false;                             // センサが生きていて値が使えるか
   int64_t time_us = 0;                            // 計測時刻（esp_timer_get_time）
   float neck_yaw = 0.0f;                          // 計測時の首 Yaw の関節角 [rad]（IMU − 関節角 で胴体の向きにするため）
+  float neck_pitch = 0.0f;                        // 計測時の首 Pitch の関節角 [rad]。IMU は Pitch の先（砲身側）に付いている
 };
 
 class ImuStore

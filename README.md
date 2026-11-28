@@ -33,7 +33,7 @@ CAN2 はスリップリング経由で車体側の受動分配基板へ届く。
 | CAN2 | TWAI、MCP2562FD | 車体系（車輪 4 輪、脚 4 本） | ✅ |
 | 射出 ESC × 2 | LEDC（PWM）、50Hz | 待機 1000µs / 射出 1200µs | ✅ |
 | 装填サーボ | UART（半二重、1kΩ 合流） | ST3215 | ✅ |
-| IMU | UART | BNO055（基板直載せ、UART モード）。`ImuTask`（rabcl の `BNO055UartDriver`）、100 Hz。実機確認済み（2026-11-01） | ✅ |
+| IMU | UART | BNO055（基板直載せ、UART モード）。`ImuTask`（rabcl の `BNO055UartDriver`）、100 Hz。実機確認済み（2026-11-01）。IMU は Yaw と Pitch の先（砲身側）に付くので、胴体姿勢は IMU から首の Yaw と Pitch の関節角を引く（rabcl `BodyAttitude`。2026-11-28 まで Pitch を引いていなかった）。本番向きの軸入れ替えは 2026-11-28 に機体で確定（`IMU_AXIS_MAP_*`） | ✅ |
 | HMI | GPIO | LED × 6（電源 / デバッグ / アクティビティ）、BOOT / RESET タクト SW | ✅ |
 
 ### 受信: PC からの指令
@@ -188,8 +188,8 @@ CanReceiver ×2 ──┘   （Tick 100 Hz）   └── CanScheduler CAN1（0.
 | `FEED_QUEUE_LIMIT_CELLS`、`FEED_SETTLE_COUNTS` | 2 セル、20 カウント | 残りがこれを超えたら同じ向きのステップを出さない / 残りがこれ以下なら到達（静止時 ±5、球に押されると 12〜17 残る） |
 | `FEED_RETRY_LIMIT`、`FEED_RECOVERY_TIMEOUT_MS` | 3 回、1000 ms | 進め直しの失敗（再接続含む）がこの回数で JAMMED / 戻し・進め直しの移動の待ち |
 | `FEEDBACK_TIMEOUT_MS` | 200 ms | モータのフィードバック途絶 = 電源断の判定 |
-| `IMU_AXIS_MAP_CONFIG / SIGN` | 0x24 / 0x00（試験向きで確定、2026-11-01） | BNO055 の軸入れ替え。本番（部品面が後ろ・USB-C が左）に載せたら再確定。試験向き（部品面が上・USB-C が右・USB-C を右にして座ったときの奥が前）からの計算では 0x06 / 0x07 の見込み |
-| `IMU_PITCH_SIGN / IMU_ROLL_SIGN` | +1 / **−1**（試験向きで確定） | BNO055 のオイラー角 → REP-103。前を下げて pitch +0.25 rad、右を下げて roll +0.23 rad（符号反転後） |
+| `IMU_AXIS_MAP_CONFIG / SIGN` | 0x18 / 0x01（本番向きで確定、2026-11-28） | BNO055 の軸入れ替え。本番（部品面が後ろ・USB-C が左）: X'←X、Y'←Z、Z'←Y、Z' だけ反転。旧見込みの 0x06 / 0x07 は pitch +90° になり不正解、0x18 / 0x07 は水平面で 180° 回って pitch とジャイロの符号が逆だった。試験向き（部品面が上・USB-C が右・USB-C を右にして座ったときの奥が前）は 0x24 / 0x00 |
+| `IMU_PITCH_SIGN / IMU_ROLL_SIGN` | +1 / **−1**（試験向きで確定） | BNO055 のオイラー角 → REP-103。前を下げて pitch +0.25 rad、右を下げて roll +0.23 rad（符号反転後）。本番向きでも pitch と yaw の符号を機体で確認（2026-11-28: 砲身を下げると pitch +、砲塔を左に回すと yaw +）。roll は接地後に確認 |
 | `IMU_GYRO_INDEX / SIGN` | {1, 0, 2} / {+1, +1, +1}（試験向きで確定） | ジャイロ → 機体座標。BNO055 の X 軸が左右、Y 軸が前後（heading は +Y 基準）なので x / y を入れ替える |
 | `IMU_OPERATION_MODE` | 0x08 | 融合モード（IMU、磁気なし） |
 | `IMU_USE_EXTERNAL_CRYSTAL` | true | AE-BNO055-BO は 32.768 kHz 水晶（XT1、FC-135）実装済み（秋月説明書の回路図で確認、2026-10-24）。水晶の無いモジュールに替えたら false |
