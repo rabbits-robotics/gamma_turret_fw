@@ -82,10 +82,10 @@ game_client（本番）と gamepad（デバッグ）の割り当て:
 | 歩き（押している間） | Ctrl → `speed = 0`。既定 `speed = 1` | LT（押している間） |
 | しゃがみ（押している間） | Shift → `body_height = 0`。既定 `BODY_HEIGHT_DEFAULT` | X |
 | 無限回転（押している間） | Space → `chassis = 1` | B |
-| リーン（押している間） | Q / E → `body_roll = ∓LEAN_ROLL` | 未定（デバッグなので省略可） |
+| リーン（トグル。2026-11-30 変更、`2026-11-30-lean-toggle-design.md`） | Q / E → `body_roll = ∓LEAN_ROLL`。押すごとに入 / 切、反対側で切り替え。しゃがみで解除 | 背面ボタン（同じトグル） |
 | 安定化の入切 | なし（常時オン。IMU 無効時は自動で安定化なし） | Y（トグル、デバッグ用） |
 
-`BODY_HEIGHT_DEFAULT`（通常の車高、0〜1）と `LEAN_ROLL [rad]` は PC 側ノードのパラメータ（機体の値ではなく操作の値）。
+`BODY_HEIGHT_DEFAULT`（通常の車高、0〜1。2026-11-30 から 0.75）と `LEAN_ROLL [rad]` は PC 側ノードのパラメータ（機体の値ではなく操作の値）。
 
 ### 4.3 rabcl に足す部品（`controller/`）
 
@@ -106,7 +106,9 @@ class BodyPosture
   explicit BodyPosture(const BodyPostureConfig &);
   // height 0〜1 を [angle_min, angle_max] に線形に割り、脚 i に
   //   delta_i = tilt_gain × ( sin(φ_i − yaw_offset) × roll − cos(φ_i − yaw_offset) × pitch )
-  // を足して範囲でクランプ。roll / pitch は視点（カメラ）座標系、yaw_offset は首 Yaw の関節角
+  // の差を付けて範囲でクランプ。roll / pitch は視点（カメラ）座標系、yaw_offset は首 Yaw の関節角。
+  // 2026-11-30 変更: 傾きは片側下げ（delta_i − max_j delta_j。一番高くなる脚を車高の位置に置き、他を下げる）。
+  // しゃがみとリーンは同時に起きないので可動域の下側を共用し、通常の車高を上げられる
   void Solve(float height, float roll, float pitch, float yaw_offset, float out[4]) const;
 };
 ```
