@@ -177,7 +177,8 @@ CanReceiver ×2 ──┘   （Tick 100 Hz）   └── CanScheduler CAN1（0.
 | `PITCH_MIN / MAX` | −15° / +30° | 可動角（URDF の `pitch_joint` と対）。向きとゼロは機体で確認（2026-11-28: 上のストッパー −0.262 rad、下 +0.531 rad） |
 | `WHEEL_D / BODY_D`、`WHEEL_SIGN`、`CHASSIS_ROT_SIGN` | 0.075 / 0.328 m、+1、−1 | beta の omni_drive（beta は −1。gamma は 1:1 ギア 1 段でモータと車輪が逆回転、2026-11-16 実機で確定）。BODY_D は車輪の接地点の配置径（中間の車高、±2% は無視）。`CHASSIS_ROT_SIGN` −1: 旋回だけ逆だった（2026-12-01 の接地 bag。wz +2.0 で胴体が右回り）。ミキサに渡す wz だけ反転、胴体姿勢の積分は REP-103 のまま |
 | `CHASSIS_VEL_MAX / ROT_MAX` | 1.0 m/s / 3.0 rad/s | ファーム側の上限 |
-| `SPIN_SPEED` | 2.0 rad/s | 無限回転の旋回（一定）。接地初日（2026-12-01）向けに 5.0 から下げた。Yaw の速度 FF を入れてから戻す |
+| `WHEEL_VEL_MAX` | 24 rad/s | 車輪 1 つの指令の上限（DM2325 定格 39.8 rad/s の 60 %。2026-12-02）。超えるときは並進分だけ縮めて旋回（手動 wz + SPIN）を保つ。SPIN 4.0 中の前進は 0.34 m/s まで（首の向きが車輪の対角に重なると 0.24。回転中は 1 周に 4 回揺れる）、手動旋回 1.0 を重ねると 0.11 m/s |
+| `SPIN_SPEED` | 4.0 rad/s | 無限回転の旋回（一定）。2026-12-02 に 2.0 → 4.0（車輪 17.5 rad/s = 定格の 44 %）。Yaw の速度 FF が無いので回転中の視点は 0.6 rad（34°）ずれる。接地初日は 2.0 で視点保持 OK だった |
 | `WATCHDOG_S` | 0.5 s | 途絶判定 |
 | `FIRE_IDLE_US / FIRE_PULSE_US / FIRE_PULSE_MAX_US` | 1000 / 1200 / 1800 µs | 射出 ESC の待機 / 射出 / 上限のパルス幅（50 Hz、`board.hpp` の `ESC_*`）。1200 は beta の値、実機で再調整 |
 | `FEED_CELLS / FEED_GEAR_RATIO` → `FEED_COUNTS_PER_CELL` | 8 / 3 → 170.67 | 装填 1 セルのサーボカウント（4096 ÷ セル数 ÷ 増速比） |

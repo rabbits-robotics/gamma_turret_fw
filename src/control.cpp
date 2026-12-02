@@ -194,6 +194,20 @@ bool Controller::BuildWheel(
   }
   double wheel[4];
   omni_.CalcVel(vx, vy, robot::CHASSIS_ROT_SIGN * wz, wheel[0], wheel[1], wheel[2], wheel[3], yaw_angle);
+  // 旋回分は 4 輪共通（OmniDrive の式）。上限を超えるときは並進分だけ縮めて旋回を保つ
+  const double rot_raw = static_cast<double>(robot::CHASSIS_ROT_SIGN * wz) * robot::BODY_D / robot::WHEEL_D;
+  const double rot = std::clamp(
+    rot_raw, -static_cast<double>(robot::WHEEL_VEL_MAX), static_cast<double>(robot::WHEEL_VEL_MAX));
+  double trans_max = 0.0;
+  for (double & w : wheel) {
+    w -= rot_raw;
+    trans_max = std::max(trans_max, std::fabs(w));
+  }
+  const double budget = robot::WHEEL_VEL_MAX - std::fabs(rot);
+  const double scale = (trans_max > budget && trans_max > 0.0) ? budget / trans_max : 1.0;
+  for (double & w : wheel) {
+    w = rot + scale * w;
+  }
   const float v = robot::WHEEL_SIGN * static_cast<float>(wheel[joint - robot::WHEEL_FR]);
 
   uint8_t data[8];

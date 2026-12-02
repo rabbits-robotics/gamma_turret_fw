@@ -176,7 +176,8 @@ constexpr float WHEEL_SIGN = 1.0f;  // beta は −1。gamma は 1:1 ギア 1 �
 constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ渡す旋回 wz の符号。2026-12-01 の接地 bag で wz +2.0 のとき首が +1.9 rad/s で視点を保った = 胴体は右回りだったので反転（REP-103: 正 = 左回り）。並進は正しいので WHEEL_SIGN は触らない。ChassisWz()（胴体姿勢の積分）には掛けない
 constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の上限（操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
-constexpr float SPIN_SPEED = 2.0f;       // [rad/s] 無限回転の旋回（一定）。接地初日（2026-12-01）向けに 5.0（beta の最高速度）から下げた。視点保持 OK。Yaw の速度 FF を入れてから戻す
+constexpr float WHEEL_VEL_MAX = 24.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 60 %（2026-12-02、販売店の仕様。公式は未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
+constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。2026-12-02 に 2.0 → 4.0（旋回分の車輪 17.5 rad/s、残りで前進 0.34 m/s）。Yaw の速度 FF が無いので回転中の視点は 0.15 × 4.0 = 0.6 rad ずれる（後回し）。接地初日（2026-12-01）は 2.0 で視点保持 OK
 
 // 射出ローラー（ESC × 2、50 Hz サーボパルス）。起動直後から FIRE_IDLE_US（アーミング）。校正シーケンス（2000 → 1000 µs）は出さない:
 // BLHeli_S は範囲を保存するし、アーミング済みの ESC に 2000 µs を出すとフルスロットルになる（docs/superpowers/specs/2026-11-16-esc-pwm-design.md）
