@@ -135,9 +135,9 @@ constexpr float LEG_DROP_MIN = 0.06906f;  // [m] 車高 0 の車輪の下がり�
 constexpr float LEG_DROP_MAX = 0.11527f;  // [m] 車高 1（θ = 1.42 rad）
 constexpr float LEG_TILT_RADIUS = 0.164f;  // [m] 車体中心から車輪の接地点まで（傾き → 脚の下がりの差）
 constexpr float LEG_AZIMUTH[4] = {-PI_F / 4.0f, PI_F / 4.0f, -3.0f * PI_F / 4.0f, 3.0f * PI_F / 4.0f};  // FR, FL, BR, BL
-constexpr float LEG_KP = 1.0f;           // [Nm/rad]
-constexpr float LEG_KD = 0.1f;           // [Nm·s/rad]
-constexpr float LEG_LOAD_FORCE = 0.0f;   // [N] 脚 1 本の荷重（車体質量の分担。組み上がってから取り直す）。トルクは × dd/dθ
+constexpr float LEG_KP = 5.0f;           // [Nm/rad] 接地で確定（2026-12-01。誤差 0.03 rad 未満、発振なし。空中は 1.0）
+constexpr float LEG_KD = 0.3f;           // [Nm·s/rad] kp に合わせて（空中は 0.1）
+constexpr float LEG_LOAD_FORCE = 17.0f;  // [N] 脚 1 本の荷重（体感 7 kg ÷ 4。2026-12-01 の接地で実測 71 N / 4 と一致、位置誤差 0.03 rad 未満）。トルクは × dd/dθ
 constexpr float LEG_FRICTION_FF = 0.25f;  // [Nm] 摩擦分（脚モータ単体の実測 0.2〜0.3）
 constexpr float LEG_FRICTION_BAND = 0.04f;  // [rad] 摩擦分を差に比例させる幅（局所の傾き 0.25 / 0.04 ≈ 6 Nm/rad）。縁の振動対策（2026-11-01）
 constexpr float LEG_RAMP_RATE = 4.0f;    // [rad/s] 目標の移動速度（しゃがみ 0.17 s）。0.5 / 1.0 / 2.0 は実機で「遅い」（2026-11-01）
@@ -149,10 +149,11 @@ constexpr float YAW_ZERO_OFFSET = 1.856f;  // [rad] エンコーダ 0 と機体�
 // 2026-11-28 に砲塔を載せて決めた値。モータ単体（無負荷）の 50 / 5 / 100（2026-11-15）だと砲塔の静摩擦（0.2〜0.8 A、位置で変わる）に負けて残差 0.3 rad。
 // 500 / 50 は残差 0.045 rad で行き過ぎ、1000 / 150 は残差 0.03〜0.07 rad、2000 / 300 で残差 0.02〜0.03 rad・振動なし。
 // beta の 5000 / 600 / 2000 は砲塔とギアが付いた状態では発振せず、単体では激しく発振した。kd / kp の比は 0.15（beta 0.12）
-constexpr float YAW_KP = 2000.0f;
-constexpr float YAW_KD = 300.0f;
+// 2026-12-02: 接地 bag（追記 16）で静止残差 0.02〜0.03 rad、マウスの飛びで上限 400 に 40 % 張り付き。方針は「まず KP / KD を上げ、足りなければ上限」。3000 / 450（比 0.15）を台上で確認: 静止残差 0.003 rad・発振なし。速く振ると上限 400 に張り付いて行き過ぎる → 上限を 800 に
+constexpr float YAW_KP = 3000.0f;
+constexpr float YAW_KD = 450.0f;
 constexpr float YAW_GRAVITY_FF = 0.0f;
-constexpr float YAW_OUTPUT_MAX = 400.0f;  // LK のトルク指令値（電流の LSB 単位 0.01 A）。動作中は張り付く（最大 8 rad/s）。机上の安定化電源 5 A でも落ちない。機体全体 10 A の天井に収める
+constexpr float YAW_OUTPUT_MAX = 800.0f;  // LK のトルク指令値（電流の LSB 単位 0.01 A）。2026-12-02 台上: 400 だとマウスを速く振ったとき張り付いたまま 7 rad/s で 0.44 rad 行き過ぎて揺れ戻るので 800 に。800 で最高 10 rad/s、行き過ぎ 0.2〜0.3 rad・0.5 s で収まる（追記 17）。400 は机上の安定化電源 5 A でも落ちなかった。機体全体 10 A の天井に収める
 // 目標の移動速度の上限 [rad/s]。起動時 / 復電時は現在角から始めるので、目標との差が大きくても全力で突進しない
 // （2026-11-15、机上で 1 A 制限の電源が落ちた）。無限回転中の関節目標は SPIN_SPEED + CHASSIS_ROT_MAX（8 rad/s）で
 // 動くので、それより大きくしておく
@@ -162,7 +163,7 @@ constexpr float YAW_RAMP_RATE = 10.0f;
 // モータのゼロは DMTool の SaveZero で見上げ側のストッパー（−15°）に合わせた（2026-11-27）。符号は機体で確認して確定する
 constexpr float PITCH_SIGN = 1.0f;                // モータの正方向が「前が下がる」なら +1、逆なら −1
 constexpr float PITCH_ZERO_OFFSET = -PI_F / 12.0f;  // [rad] モータ角 0 のときの関節角（見上げ −15° のストッパー）
-constexpr float PITCH_KP = 4.0f;    // [Nm/rad] MIT の剛性（0〜500。LSB 約 0.12）
+constexpr float PITCH_KP = 8.0f;    // [Nm/rad] MIT の剛性（0〜500。LSB 約 0.12）。beta の 4.0 では接地で静止残差 0.026 rad（1.5°。保持トルクは角度で +0.08〜−0.01 Nm、追記 16）→ 8.0 で台上の静止残差 0.005 rad・振動なし（2026-12-02、追記 17）
 constexpr float PITCH_KD = 0.4f;    // [Nm s/rad] MIT の減衰（0〜5）。機体で 0.2 は 0.1〜0.25 rad 行き過ぎ、0.6 は静止時に細かく振動（2026-11-28）
 constexpr float PITCH_GRAVITY_FF = 0.0f;  // [Nm] tff = PITCH_GRAVITY_FF × sin(現在角)
 constexpr float PITCH_MIN = -PI_F / 12.0f;  // [rad] 見上げ −15°（URDF の pitch_joint と対）
@@ -172,9 +173,10 @@ constexpr float PITCH_MAX = PI_F / 6.0f;    // [rad] 見下ろし +30°
 constexpr double WHEEL_D = 0.075;  // [m] 車輪径（φ75）
 constexpr double BODY_D = 0.328;   // [m] 車輪の接地点の配置径（= 2 × LEG_TILT_RADIUS、中間の車高。車高で ±2% 変わるのは無視）
 constexpr float WHEEL_SIGN = 1.0f;  // beta は −1。gamma は 1:1 ギア 1 段でモータと車輪が逆回転（2026-11-16 実機で確定）
+constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ渡す旋回 wz の符号。2026-12-01 の接地 bag で wz +2.0 のとき首が +1.9 rad/s で視点を保った = 胴体は右回りだったので反転（REP-103: 正 = 左回り）。並進は正しいので WHEEL_SIGN は触らない。ChassisWz()（胴体姿勢の積分）には掛けない
 constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の上限（操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
-constexpr float SPIN_SPEED = 5.0f;       // [rad/s] 無限回転の旋回（一定。beta の最高速度）
+constexpr float SPIN_SPEED = 2.0f;       // [rad/s] 無限回転の旋回（一定）。接地初日（2026-12-01）向けに 5.0（beta の最高速度）から下げた。視点保持 OK。Yaw の速度 FF を入れてから戻す
 
 // 射出ローラー（ESC × 2、50 Hz サーボパルス）。起動直後から FIRE_IDLE_US（アーミング）。校正シーケンス（2000 → 1000 µs）は出さない:
 // BLHeli_S は範囲を保存するし、アーミング済みの ESC に 2000 µs を出すとフルスロットルになる（docs/superpowers/specs/2026-11-16-esc-pwm-design.md）

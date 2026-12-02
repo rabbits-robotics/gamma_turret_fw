@@ -166,18 +166,18 @@ CanReceiver ×2 ──┘   （Tick 100 Hz）   └── CanScheduler CAN1（0.
 | `LEG_LINKAGE` | Lc 41、α0 60°、Lr 39.75、Lb 60、B1 (−26, −49)、j (0, 17.5)、w (38.3, −44) mm、θmax 90° | 脚の 4 節リンクの寸法（CAD 2026-10-25）。rabbits_description の `config/gamma_linkage.yaml` と対で更新。記号は同リポジトリの `docs/gamma_leg_linkage.svg` |
 | `LEG_DROP_MIN / MAX` | 0.0691 / 0.1153 m（θ 0.15 / 1.42 rad） | 車高 0 / 1 の車輪の下がり。メカスト（0 / 90°）に 0.15 rad の余裕 |
 | `LEG_TILT_RADIUS`、`LEG_AZIMUTH` | 0.164 m、FR −π/4 / FL π/4 / BR −3π/4 / BL 3π/4 | 傾き → 脚の下がりの差（接地点の半径 × 角度） |
-| `LEG_KP / KD` | 1.0 / 0.1 | MIT ゲイン（実測済みの柔らかさ） |
-| `LEG_LOAD_FORCE`、`LEG_FRICTION_FF / FRICTION_BAND` | 0 N、0.25 Nm / 0.04 rad | tff = 荷重 × dd/dθ（姿勢で変わる）+ 摩擦分 × clamp(差 / band, ±1)。sign と不感帯だと縁で 15 Hz の小振動が出た（2026-11-01）。荷重は接地してから取り直す |
+| `LEG_KP / KD` | 5.0 / 0.3（接地で確定、2026-12-01） | MIT ゲイン。空中の 1.0 / 0.1 から接地向けに上げた。接地で位置誤差 0.03 rad 未満、トルクの標準偏差 0.003 Nm で発振なし（追記 16） |
+| `LEG_LOAD_FORCE`、`LEG_FRICTION_FF / FRICTION_BAND` | 17 N、0.25 Nm / 0.04 rad | tff = 荷重 × dd/dθ（姿勢で変わる）+ 摩擦分 × clamp(差 / band, ±1)。sign と不感帯だと縁で 15 Hz の小振動が出た（2026-11-01）。荷重 17 N は体感 7 kg ÷ 4 で、接地の実測 71 N / 4 と一致（2026-12-01、追記 16） |
 | `LEG_RAMP_RATE` | 4.0 rad/s | 目標の移動速度。実機（浮かせた状態）で 0.5 / 1.0 / 2.0 は「遅い」、4.0 で前脚が 0.5 rad を 0.15 s、立ち上がりに 3° の行き過ぎ（2026-11-01）。`kp` / `kd` と荷重 FF は接地してから |
 | `LEG_TORQUE_LIMIT / TEMP_LIMIT` | 4.0 Nm / 80 ℃ | 安全策 |
 | `YAW_ZERO_OFFSET` | 1.856 rad（2026-11-28 機体で実測） | エンコーダ 0 と機体前方のずれ [rad]。砲身を正面に手で合わせてエンコーダを読んだ。左に回すと増える。beta は 240°。車輪の視点基準・脚の傾きの向き・首の目標すべてに効く |
-| `YAW_KP / KD / OUTPUT_MAX` | 2000 / 300 / 400（砲塔を載せて、2026-11-28） | LK トルク指令値（0.01 A/LSB）。beta の 5000 / 600 / 2000 は単体では激しく発振し、上限 2000（約 16 A）は機体全体の電流制限 10 A を 1 軸で超える。砲塔を載せて調整（2026-11-28）: 50 / 5 / 100 は静摩擦（0.2〜0.8 A、位置で変わる）に負けて残差 0.3 rad、500 / 50 は残差 0.045 rad で行き過ぎ、1000 / 150 は残差 0.03〜0.07 rad、**2000 / 300 / 400 で残差 0.02〜0.03 rad・振動なし**。上限 400 は机上の安定化電源 5 A でも落ちない。静止中に最大 0.8 A を流し続けるので長時間保持の発熱は本番前に確認 |
+| `YAW_KP / KD / OUTPUT_MAX` | 3000 / 450 / 800（2026-12-02、台上で確認。追記 17） | LK トルク指令値（0.01 A/LSB）。3000 / 450 は台上で静止残差 0.003 rad・発振なし。上限 400 だとマウスを速く振ったとき張り付いたまま 7 rad/s で 0.44 rad 行き過ぎて揺れ戻るので 800 に。2000 / 300 は接地で残差 0.02〜0.03 rad・Space 中の遅れ 0.29 rad（KD × 1.9 ÷ KP。速度 FF は後回し）。以下は 2000 / 300 までの経緯。beta の 5000 / 600 / 2000 は単体では激しく発振し、上限 2000（約 16 A）は機体全体の電流制限 10 A を 1 軸で超える。砲塔を載せて調整（2026-11-28）: 50 / 5 / 100 は静摩擦（0.2〜0.8 A、位置で変わる）に負けて残差 0.3 rad、500 / 50 は残差 0.045 rad で行き過ぎ、1000 / 150 は残差 0.03〜0.07 rad、**2000 / 300 / 400 で残差 0.02〜0.03 rad・振動なし**。上限 400 は机上の安定化電源 5 A でも落ちない。静止中に最大 0.8 A を流し続けるので長時間保持の発熱は本番前に確認 |
 | `YAW_RAMP_RATE` | 10 rad/s | 首 Yaw の目標の移動速度。無限回転中の関節目標（`SPIN_SPEED` + `CHASSIS_ROT_MAX` = 8 rad/s）より大きくしておく |
-| `PITCH_KP / KD / GRAVITY_FF` | 4 Nm/rad / 0.4 Nm·s/rad / 0 Nm | DM3507 の MIT。kp は beta の値、kd は機体で調整（2026-11-28: 0.2 は 0.1〜0.25 rad 行き過ぎ、0.6 は静止時に細かく振動、0.4 で妥協）。静止時は重力で 0.007 rad ずれて −0.04 Nm で保持、重力 FF は 0 のまま |
+| `PITCH_KP / KD / GRAVITY_FF` | 8 Nm/rad / 0.4 Nm·s/rad / 0 Nm | DM3507 の MIT。2026-12-02: 接地で残差 0.026 rad（保持 +0.08 Nm、角度で変わる）→ kp 4 → 8 で台上の残差 0.005 rad・振動なし（追記 17）。kd は機体で調整（2026-11-28: 0.2 は 0.1〜0.25 rad 行き過ぎ、0.6 は静止時に細かく振動、0.4 で妥協）。静止時は重力で 0.007 rad ずれて −0.04 Nm で保持、重力 FF は 0 のまま |
 | `PITCH_MIN / MAX` | −15° / +30° | 可動角（URDF の `pitch_joint` と対）。向きとゼロは機体で確認（2026-11-28: 上のストッパー −0.262 rad、下 +0.531 rad） |
-| `WHEEL_D / BODY_D`、`WHEEL_SIGN` | 0.075 / 0.328 m、+1 | beta の omni_drive（beta は −1。gamma は 1:1 ギア 1 段でモータと車輪が逆回転、2026-11-16 実機で確定）。BODY_D は車輪の接地点の配置径（中間の車高、±2% は無視） |
+| `WHEEL_D / BODY_D`、`WHEEL_SIGN`、`CHASSIS_ROT_SIGN` | 0.075 / 0.328 m、+1、−1 | beta の omni_drive（beta は −1。gamma は 1:1 ギア 1 段でモータと車輪が逆回転、2026-11-16 実機で確定）。BODY_D は車輪の接地点の配置径（中間の車高、±2% は無視）。`CHASSIS_ROT_SIGN` −1: 旋回だけ逆だった（2026-12-01 の接地 bag。wz +2.0 で胴体が右回り）。ミキサに渡す wz だけ反転、胴体姿勢の積分は REP-103 のまま |
 | `CHASSIS_VEL_MAX / ROT_MAX` | 1.0 m/s / 3.0 rad/s | ファーム側の上限 |
-| `SPIN_SPEED` | 5.0 rad/s | 無限回転の旋回（一定） |
+| `SPIN_SPEED` | 2.0 rad/s | 無限回転の旋回（一定）。接地初日（2026-12-01）向けに 5.0 から下げた。Yaw の速度 FF を入れてから戻す |
 | `WATCHDOG_S` | 0.5 s | 途絶判定 |
 | `FIRE_IDLE_US / FIRE_PULSE_US / FIRE_PULSE_MAX_US` | 1000 / 1200 / 1800 µs | 射出 ESC の待機 / 射出 / 上限のパルス幅（50 Hz、`board.hpp` の `ESC_*`）。1200 は beta の値、実機で再調整 |
 | `FEED_CELLS / FEED_GEAR_RATIO` → `FEED_COUNTS_PER_CELL` | 8 / 3 → 170.67 | 装填 1 セルのサーボカウント（4096 ÷ セル数 ÷ 増速比） |
@@ -205,7 +205,7 @@ CanReceiver ×2 ──┘   （Tick 100 Hz）   └── CanScheduler CAN1（0.
 5. 起動ログで esp_timer タスクのスタック残量を確認する（`CanScheduler` のコールバックで `OmniDrive::CalcVel` の double 演算が走る。足りなければ `CONFIG_ESP_TIMER_TASK_STACK_SIZE` を上げる）
 6. **IMU（BNO055 のモジュール）**: (a) ジャンパは UART モード（J3 接続・J4 接続・**J5 を完全に除去**・J2 開放）。**J3 と J5 が同時に閉じていると VOUT（2.8 V）が GND に短絡して LP5907 が発熱する**（2026-11-01 に実測。2 台がこれで止まった）。盛る前に無電源で VOUT（ピン 8）–GND が高抵抗であることを確認し、挿す前にジャンパ線給電で VOUT 2.8 V と発熱なしを確認。(b) 起動ログの `IMU:` が `RUNNING` になり `samples` が毎秒約 100 増えること（`errors` は連続エラー数、`reinits` はソフトリセット回数）— **2026-11-01 OK**（毎秒 99、60 秒で再初期化 0）。(c) 静止させて `calib` の bit5:4（ジャイロ）が 3 になるまでの時間 — **OK**（起動後数秒）。(d) 軸: カメラを前に向けた状態から、カメラを下に向ける → `pitch` が正、機体を右に傾ける → `roll` が正、上から見て左に回す → `yaw` が増える。合わなければ `IMU_AXIS_MAP_*` と `IMU_*_SIGN` を直す — **試験向きで OK**（`IMU_ROLL_SIGN = −1` に変更。本番の取り付け向きで再確認）。(e) 一定速度で回して `gyro[2]` と yaw の変化率が一致。ピッチ・ロールも振って `gyro[0]` / `gyro[1]` と roll / pitch の変化率の符号が合うこと — **試験向きで OK**（BNO055 の X 軸が左右、Y 軸が前後だったので `IMU_GYRO_INDEX` で入れ替え。時計回りで gyro[2] −0.7 rad/s、yaw も減少）。(f) 無限回転中に首が視点を保つ（`Gimbal` の経路）。(g) 起動ログで `SET_CLOCK` を抜けて `RUNNING` に進むこと（外付け水晶 true で止まるなら水晶の実装か CLK_SEL の扱いを疑う）。(h) 首を回したまま IMU を抜き差し（または安定化を切 → 入）しても砲塔が跳ばない（`AnchorImu` の経路）
 7. **24V 断 → 復電**（上位 PC か開発 PC の USB で P4 を給電したまま）: 24V を切ると 1 秒以内にログに `NO-FEEDBACK` と `MOTOR-POWER-LOST` が出て指令が止まり、戻すと脚が今の位置から静かに指令の姿勢へ戻ること（跳ねない）。`error_flags` bit6 が立って消えること
-8. 必要なゲイン・`LEG_RAMP_RATE`・tff の値をここに記録し、`robot.hpp` を更新してからコミット — `LEG_RAMP_RATE` 4.0 と `LEG_FRICTION_BAND` 0.04 は記録済み。`LEG_KP / KD`、`LEG_LOAD_FORCE` は接地後
+8. 必要なゲイン・`LEG_RAMP_RATE`・tff の値をここに記録し、`robot.hpp` を更新してからコミット — `LEG_RAMP_RATE` 4.0 と `LEG_FRICTION_BAND` 0.04 は記録済み。`LEG_KP / KD` 5.0 / 0.3 と `LEG_LOAD_FORCE` 17 N は接地で確定（2026-12-01）
 9. **`MOTOR_COMMAND`**: `ros2 topic hz /motor_commands` が約 100 Hz、`ros2 topic echo /motor_commands --once` に車輪 4 つ（24V 入り）と脚 4 本（イネーブル後）が入り、脚の `position` が指令どおり（`JOINT_STATE` の `position` と同じ値へ追いつく）。rviz（`gamma.launch.py rviz:=true`）で Command（不透明）と Actual（半透明）が重なり、車高を変えると Command が先に動いて Actual が追いつく。IMU で機体を傾けると Actual の胴体だけ傾く（`ros2 param set /imu_footprint_node height_mode plane` との見え方も比べる）
 
 ### ハード設計由来の制約

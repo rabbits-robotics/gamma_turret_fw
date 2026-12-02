@@ -193,7 +193,7 @@ bool Controller::BuildWheel(
     return false;  // フィードバックが来るまで / 途絶中（電源断）は送らない
   }
   double wheel[4];
-  omni_.CalcVel(vx, vy, wz, wheel[0], wheel[1], wheel[2], wheel[3], yaw_angle);
+  omni_.CalcVel(vx, vy, robot::CHASSIS_ROT_SIGN * wz, wheel[0], wheel[1], wheel[2], wheel[3], yaw_angle);
   const float v = robot::WHEEL_SIGN * static_cast<float>(wheel[joint - robot::WHEEL_FR]);
 
   uint8_t data[8];
