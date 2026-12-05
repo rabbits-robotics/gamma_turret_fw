@@ -18,7 +18,7 @@ constexpr gpio_num_t PC_UART_RX_PIN = GPIO_NUM_27;  // ← PC 側（USB-UART 変
 constexpr uint32_t PC_UART_BAUD = 921600;
 
 // IMU（BNO055、基板直載せ、UART モード = J3 接続・J4 接続・J5 除去・J2 開放）。モジュールの送信 → G15、受信 ← G12（10k プルアップ）
-// ⚠ J3 と J5 を同時に閉じると VOUT（2.8 V）が GND に短絡して LP5907 が発熱する（2026-11-01 に実測。モジュール 2 台がこれで止まった）
+// ⚠ J3 と J5 を同時に閉じると VOUT（2.8 V）が GND に短絡して LP5907 が発熱する（実測。モジュール 2 台がこれで止まった）
 constexpr uart_port_t IMU_UART_PORT = UART_NUM_3;
 constexpr gpio_num_t IMU_UART_TX_PIN = GPIO_NUM_12;  // → BNO055 ピン 4（SCL/R）
 constexpr gpio_num_t IMU_UART_RX_PIN = GPIO_NUM_15;  // ← BNO055 ピン 3（SDA/T）
@@ -45,7 +45,7 @@ constexpr uint32_t CAN_BITRATE = 1000000;  // 1 Mbps（beta と同じ。DAMIAO /
 // CAN ID（README の「CAN ID 一覧」が正）
 // DAMIAO: CAN_ID が 16 以上だとフィードバック先頭バイトの状態コード（上位ニブル）に CAN_ID の bit4〜7 が OR で混ざり、
 //         異常コードの bit2 が消える（9 低電圧と D 通信途絶が区別できない）ので、CanReceiver が関節ごとに CAN_ID の分をマスクする。
-//         Pitch は 2026-11-27 の組立で 0x01 に変えた（マスクは効かない）。車輪は beta の 0x43〜0x46 のまま使う（ユーザー決定 2026-11-27）
+//         Pitch は組立のときに 0x01 に変えた（マスクは効かない）。車輪は beta の 0x43〜0x46 のまま使う
 //         CAN_ID = 指令 ID（MIT モード）、0x200 + CAN_ID = 指令 ID（速度モード）、MST_ID = CAN_ID + 0x10 = フィードバック ID
 // LK: 0x140 + モータ ID。送受信とも同じ ID
 // 配列の順は FR, FL, BR, BL（前右、前左、後右、後左）

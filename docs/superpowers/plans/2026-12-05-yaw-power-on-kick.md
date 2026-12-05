@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 起動に待ちを入れない。保留は Yaw のフレーム 3 枚（2 ms ごと）だけ
+- 起動に待ちを入れない。保留は Yaw のフレーム 3 枚（1 ms ごと）だけ
 - 脚の `reanchor` と、スケジューラの `rx == 0` の判定（`can_sched.cpp`）は触らない
 - 定数は UPPER_SNAKE_CASE。メンバ変数は末尾に `_`。include は外部 `<>`、自リポジトリ `""`
 - `pio run` は PowerShell から。2 つのビルドを同時に走らせない

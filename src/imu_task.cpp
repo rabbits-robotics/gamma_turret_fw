@@ -110,7 +110,7 @@ void ImuTask::Task()
     if (expected > 0) {
       // 先にヘッダ 2 バイトだけ読む。EE（ACK / エラー）は 2 バイトで完結、BB（データ）は 2 バイト目が長さ。
       // 期待長をまとめて待つと、エラー応答（EE 07 = bus over run）のたびに読みがタイムアウト（30 ms = BNO055 の
-      // 融合周期 10 ms の 3 倍）まで塞がり、再送が毎回同じ位相でぶつかって連続エラーになる（2026-11-01 の実機）
+      // 融合周期 10 ms の 3 倍）まで塞がり、再送が毎回同じ位相でぶつかって連続エラーになる（実機で起きた）
       const TickType_t timeout = pdMS_TO_TICKS(robot::IMU_RESPONSE_TIMEOUT_MS) + 1;  // tick の丸めで短くならないよう 1 tick 足す
       int got = port_.Read(rx, 2, timeout);
       if (got == 2 && rx[0] == rabcl::BNO055Uart::RESPONSE && rx[1] > 0 && rx[1] <= rabcl::BNO055Uart::MAX_READ) {

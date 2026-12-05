@@ -1,6 +1,6 @@
 // ST3215 の試験モード（pio run -e st3215_test）。USB コンソールから 1 行コマンドでサーボを操作し、
 // 装填機構の設計メモ 5.1 の 4 項目（多回転、到達判定、ステップ所要時間、負方向）を測る。
-// 制御本体（CAN、IMU）は起動しない。設計書: rabcl docs/superpowers/specs/2026-10-25-st3215-design.md 4.3
+// 制御本体（CAN、IMU）は起動しない。設計書: rabcl docs/superpowers/specs/2026-10-25-st3215-design.md（試験モードの節）
 #ifdef GAMMA_ST3215_TEST
 
 #include <cstdio>
