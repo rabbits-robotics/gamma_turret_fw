@@ -178,7 +178,8 @@ void Comm::TxTask()
       Send(tx_buf_, proto::EncodeImu(imu, tx_buf_, sizeof(tx_buf_)));
     }
 
-    if (loops % INFO_PERIOD_LOOPS == 0) {
+    // 最初の周回でも送る。PC は SYSTEM の uptime で fw の再起動を知るので、起動の 1 秒後まで待たせない
+    if (loops % INFO_PERIOD_LOOPS == 1) {
       proto::Info info = {};
       info.protocol_version = proto::VERSION;
       info.joint_count = robot::JOINT_COUNT;

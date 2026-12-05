@@ -36,6 +36,7 @@ public:
   ImuTask & operator=(const ImuTask &) = delete;
 
   esp_err_t Start();
+  // ログ用。タスクが書いている値を排他なしで読むので、項目どうしが同じ瞬間の値とは限らない
   Counters counters() const;
 
 private:

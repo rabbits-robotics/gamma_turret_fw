@@ -89,6 +89,8 @@ game_client（本番）と gamepad（デバッグ）の割り当て:
 
 ### 4.3 rabcl に足す部品（`controller/`）
 
+> 注記（2026-12-06）: この節の `BodyPosture` の記述は古い。いまは `tilt_gain` と「車高を角度に線形」ではなく、脚の 4 節リンク（`LegLinkage`）を使い、車輪の下がり [m] と `tilt_radius` からモータ角を出す。正は rabcl の `controller/body_posture.hpp` と `controller/leg_linkage.hpp`
+
 すべて機体の値は引数・設定構造体で受け取る。float、`<cmath>` のみ。
 
 **`BodyPosture`** — 車高・ロール・ピッチ → 4 本の脚の目標角（脚は円状に等間隔）

@@ -15,7 +15,7 @@
 namespace robot
 {
 
-constexpr char FIRMWARE_ID[8] = "gamma";
+constexpr char FIRMWARE_ID[8] = "gamma";  // ASCII。末尾の 0 が要るので 7 文字まで（8 文字はコンパイルエラーになる）
 
 // 関節番号（rabcl::protocol の JointState / JointCmd の id）
 enum Joint : uint8_t

@@ -297,11 +297,20 @@ void Dispatch(char * line)
       }
       break;
     case 't':
+      if (n < 2) {
+        printf("usage: t <0|1>\n");
+        break;
+      }
       printf("torque %ld: %s\n", a, servo.SetTorque(a != 0) ? "ok" : "FAILED");
       break;
     case 's':
       if (n < 2) {
         printf("usage: s <steps> [speed] [acc]\n");
+        break;
+      }
+      // 符号 + 15 bit で送るので、範囲外は折り返さずに断る
+      if (a < -32767 || a > 32767 || (n >= 3 && (b < 0 || b > 65535)) || (n >= 4 && (c < 0 || c > 255))) {
+        printf("out of range: steps -32767..32767, speed 0..65535, acc 0..255\n");
         break;
       }
       CmdStep(static_cast<int>(a), n >= 3 ? static_cast<unsigned>(b) : DEFAULT_SPEED,
@@ -322,10 +331,21 @@ void Dispatch(char * line)
       CmdBurst(static_cast<int>(a), static_cast<int>(b), static_cast<unsigned>(c),
         n >= 5 ? static_cast<unsigned>(d) : DEFAULT_SPEED, n >= 6 ? static_cast<unsigned>(e) : DEFAULT_ACC);
       break;
-    case 'p': CmdStream(n >= 2 ? static_cast<unsigned>(a) : 50); break;
+    case 'p':
+      if (n >= 2 && a < 1) {
+        printf("usage: p [ms]  (ms >= 1)\n");
+        break;
+      }
+      CmdStream(n >= 2 ? static_cast<unsigned>(a) : 50);
+      break;
     case 'w':
       if (n < 3) {
         printf("usage: w <reg> <val>\n");
+        break;
+      }
+      // 1 バイトに切り詰めると別のレジスタに書いてしまうので、範囲外は断る
+      if (a < 0 || a > 255 || b < 0 || b > 255) {
+        printf("out of range: reg 0..255, val 0..255\n");
         break;
       }
       printf("write reg %ld = %ld: %s (error=0x%02X)\n", a, b,
@@ -333,9 +353,10 @@ void Dispatch(char * line)
         servo.last_error());
       break;
     case 'r': {
-      const uint8_t len = static_cast<uint8_t>(n >= 3 ? b : 1);
+      const long len_arg = n >= 3 ? b : 1;
+      const uint8_t len = static_cast<uint8_t>(len_arg);
       uint8_t buf[16] = {};
-      if (n < 2 || len > 16 || !servo.Read(static_cast<uint8_t>(a), buf, len)) {
+      if (n < 2 || a < 0 || a > 255 || len_arg < 1 || len_arg > 16 || !servo.Read(static_cast<uint8_t>(a), buf, len)) {
         printf("read failed\n");
         break;
       }

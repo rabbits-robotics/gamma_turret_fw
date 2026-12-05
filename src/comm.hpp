@@ -37,7 +37,8 @@ public:
   // count 0 は「送らない」。count は MAX_MOTOR_COMMANDS まで
   void SetMotorCommands(const rabcl::protocol::MotorCommand * cmds, uint8_t count);
 
-  // 下り（制御側が読む）。起動後に 1 度も受けていなければ false
+  // 下り（制御側が読む）。起動後に 1 度も受けていなければ false。
+  // 受信が途絶えても最後に受けた値を返し続ける（途絶の判定は last_rx_time_us を見る側がする）
   bool GetJointCmd(uint8_t id, rabcl::protocol::JointCmd & cmd) const;
   bool GetChassisVel(rabcl::protocol::ChassisVel & vel) const;
   bool GetBodyPose(rabcl::protocol::BodyPose & pose) const;
