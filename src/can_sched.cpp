@@ -69,14 +69,14 @@ void CanScheduler::TimerCallback(void * arg)
 void CanScheduler::OnSlot()
 {
   const robot::Joint joint = joints_[next_];
-  const uint32_t round = round_;  // この関節が属する周回。先に進めてから見ると、並びの最後の関節（LEG_BL、PITCH）だけ起動直後のイネーブルが 1 周期（1 s）遅れる（2026-12-01 の接地で判明）
+  const uint32_t this_round = round_;  // この関節が属する周回。先に進めてから見ると、並びの最後の関節（LEG_BL、PITCH）だけ起動直後のイネーブルが 1 周期（1 s）遅れる（2026-12-01 の接地で判明）
   if (++next_ >= joint_count_) {
     next_ = 0;
     ++round_;
   }
   rabcl_esp32::CanFrame frame;
   // 初回フィードバックが来るまでは毎周回送る（24V 投入直後にモータがまだ起きていないと 1 回目を取りこぼし、次が 1 s 後になる。Yaw の LK で起きた）
-  const bool enable_slot = (round % enable_every_rounds_) == 0 || controller_.GetStatus(joint).rx == 0;
+  const bool enable_slot = (this_round % enable_every_rounds_) == 0 || controller_.GetStatus(joint).rx == 0;
   if (enable_slot && controller_.NeedsEnable(joint)) {
     frame.id = robot::JOINTS[joint].can_id;  // beta と同じく速度モードの車輪も CAN_ID へ送る
     frame.dlc = 8;

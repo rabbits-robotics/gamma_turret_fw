@@ -50,7 +50,7 @@ public:
   void SetFeedback(robot::Joint joint, const rabcl::MotorInfo & info, uint8_t err);
   // 送信スケジューラから。false = このスロットでは送らない（未イネーブル、機構未定、指令未受信）
   bool BuildCommand(robot::Joint joint, int64_t now_us, rabcl_esp32::CanFrame & out);
-  // 送信スケジューラから（1 Hz の枠）。DM: トリップしていなければイネーブルを送る。
+  // 送信スケジューラから（1 Hz の枠。最初のフィードバックが来るまでは毎周回）。DM: トリップしていなければイネーブルを送る。
   // LK（首 Yaw）: フィードバックが無い / 途絶中は状態読み出し（0x9C）を送る（LK は聞かれた時だけ返すので、
   // これが無いと最初のフィードバックが来ず指令も始まらない）
   bool NeedsEnable(robot::Joint joint) const;

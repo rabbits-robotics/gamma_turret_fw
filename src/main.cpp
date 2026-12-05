@@ -154,6 +154,16 @@ void LogImu(const ImuTask & task, const ImuStore & store)
            static_cast<double>(s.gyro[0]), static_cast<double>(s.gyro[1]), static_cast<double>(s.gyro[2]));
 }
 
+void LogStacks()
+{
+  // 残りスタックの最小値 [B]。esp_timer のタスクには CAN の送信スケジューラ（BuildCommand の double 演算）が載る
+  const TaskHandle_t timer_task = xTaskGetHandle("esp_timer");
+  const TaskHandle_t imu_task = xTaskGetHandle("imu");
+  ESP_LOGI(TAG, "stack free min: esp_timer=%u imu=%u B",
+           timer_task != nullptr ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(timer_task)) : 0U,
+           imu_task != nullptr ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(imu_task)) : 0U);
+}
+
 void LogFeeder(const FeederTask & feeder)
 {
   const auto c = feeder.counters();
@@ -284,6 +294,7 @@ extern "C" void app_main(void)
     LogPc(comm, controller);
     LogFeeder(feeder);
     LogImu(imu_task, imu);
+    LogStacks();
     vTaskDelay(pdMS_TO_TICKS(1000));
   }
 }

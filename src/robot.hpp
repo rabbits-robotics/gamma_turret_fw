@@ -155,7 +155,7 @@ constexpr float YAW_KD = 450.0f;
 constexpr float YAW_GRAVITY_FF = 0.0f;
 constexpr float YAW_OUTPUT_MAX = 800.0f;  // LK のトルク指令値（電流の LSB 単位 0.01 A）。2026-12-02 台上: 400 だとマウスを速く振ったとき張り付いたまま 7 rad/s で 0.44 rad 行き過ぎて揺れ戻るので 800 に。800 で最高 10 rad/s、行き過ぎ 0.2〜0.3 rad・0.5 s で収まる（追記 17）。400 は机上の安定化電源 5 A でも落ちなかった。機体全体 10 A の天井に収める
 // 目標の移動速度の上限 [rad/s]。起動時 / 復電時は現在角から始めるので、目標との差が大きくても全力で突進しない
-// （2026-11-15、机上で 1 A 制限の電源が落ちた）。無限回転中の関節目標は SPIN_SPEED + CHASSIS_ROT_MAX（8 rad/s）で
+// （2026-11-15、机上で 1 A 制限の電源が落ちた）。無限回転中の関節目標は SPIN_SPEED + CHASSIS_ROT_MAX（7 rad/s）で
 // 動くので、それより大きくしておく
 constexpr float YAW_RAMP_RATE = 10.0f;
 // 最初 / 途絶からの復帰から、このフレーム数のフィードバックが来るまで Yaw のトルクを出さない。
@@ -166,7 +166,7 @@ constexpr uint32_t YAW_SETTLE_FRAMES = 3;
 // モータのゼロは DMTool の SaveZero で見上げ側のストッパー（−15°）に合わせた（2026-11-27）。符号は機体で確認して確定する
 constexpr float PITCH_SIGN = 1.0f;                // モータの正方向が「前が下がる」なら +1、逆なら −1
 constexpr float PITCH_ZERO_OFFSET = -PI_F / 12.0f;  // [rad] モータ角 0 のときの関節角（見上げ −15° のストッパー）
-constexpr float PITCH_KP = 8.0f;    // [Nm/rad] MIT の剛性（0〜500。LSB 約 0.12）。beta の 4.0 では接地で静止残差 0.026 rad（1.5°。保持トルクは角度で +0.08〜−0.01 Nm、追記 16）→ 8.0 で台上の静止残差 0.005 rad・振動なし（2026-12-02、追記 17）
+constexpr float PITCH_KP = 8.0f;    // [Nm/rad] MIT の剛性（0〜500。LSB 約 0.12）。beta の 4.0 では接地で静止残差 0.026 rad（1.5°。保持トルク 0.09 Nm、追記 16）→ 8.0 で台上の静止残差 0.005 rad・振動なし（2026-12-02、追記 17）
 constexpr float PITCH_KD = 0.4f;    // [Nm s/rad] MIT の減衰（0〜5）。機体で 0.2 は 0.1〜0.25 rad 行き過ぎ、0.6 は静止時に細かく振動（2026-11-28）
 constexpr float PITCH_GRAVITY_FF = 0.0f;  // [Nm] tff = PITCH_GRAVITY_FF × sin(現在角)
 constexpr float PITCH_MIN = -PI_F / 12.0f;  // [rad] 見上げ −15°（URDF の pitch_joint と対）
@@ -176,7 +176,7 @@ constexpr float PITCH_MAX = PI_F / 6.0f;    // [rad] 見下ろし +30°
 constexpr double WHEEL_D = 0.075;  // [m] 車輪径（φ75）
 constexpr double BODY_D = 0.328;   // [m] 車輪の接地点の配置径（= 2 × LEG_TILT_RADIUS、中間の車高。車高で ±2% 変わるのは無視）
 constexpr float WHEEL_SIGN = 1.0f;  // beta は −1。gamma は 1:1 ギア 1 段でモータと車輪が逆回転（2026-11-16 実機で確定）
-constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ渡す旋回 wz の符号。2026-12-01 の接地 bag で wz +2.0 のとき首が +1.9 rad/s で視点を保った = 胴体は右回りだったので反転（REP-103: 正 = 左回り）。並進は正しいので WHEEL_SIGN は触らない。ChassisWz()（胴体姿勢の積分）には掛けない
+constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ渡す旋回 wz の符号。2026-12-01 の接地 bag で wz +2.0 のとき首が +1.9 rad/s で視点を保った = 胴体は右回りだったので反転（REP-103: 正 = 左回り）。並進は正しいので WHEEL_SIGN は触らない。ChassisWz()（胴体姿勢の積分）には掛けない。根本の原因は rabcl OmniDrive の式: 並進の項は車輪の正方向を時計回りの接線に取っているのに、旋回の項は全輪に +wz を足す（左回りを正にするなら −wz）
 constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の上限（操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
 constexpr float WHEEL_VEL_MAX = 24.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 60 %（2026-12-02、販売店の仕様。公式は未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
