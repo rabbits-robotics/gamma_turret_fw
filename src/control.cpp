@@ -62,6 +62,11 @@ void Controller::SetFeedback(robot::Joint joint, const rabcl::MotorInfo & info, 
   js.err = err;
   const bool first_or_resumed = js.rx == 0 || js.stale;
   js.rx = js.rx + 1;
+  if (first_or_resumed) {
+    js.fresh_rx = 1;
+  } else if (js.fresh_rx < UINT32_MAX) {
+    js.fresh_rx = js.fresh_rx + 1;
+  }
   js.last_fb_us = esp_timer_get_time();
   js.stale = false;
   const bool was_enabled = js.enabled;
@@ -69,9 +74,6 @@ void Controller::SetFeedback(robot::Joint joint, const rabcl::MotorInfo & info, 
     js.enabled = err == DM_ERR_ENABLED;
   } else {
     js.enabled = true;
-  }
-  if (joint == robot::YAW && first_or_resumed) {
-    js.reanchor = true;  // 起動時 / 復電時の最初の指令は現在角から（突進しない）
   }
   if (robot::IsLeg(joint)) {
     if (js.enabled && !was_enabled) {
@@ -285,19 +287,21 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
   {
     Critical critical(lock_);
     state = joints_[robot::YAW];
-    joints_[robot::YAW].reanchor = false;
   }
   if (state.rx == 0 || state.stale) {
     return false;  // フィードバックが無い / 古い（電源断）間はトルクを出さない（1 Hz の状態読み出しが呼び起こす）
   }
   uint8_t data[8];
-  if (state.reanchor || !cmd.yaw_cmd_present) {
-    // 起動時 / 復電時、および目標が無い間はランプを現在角に置く（次の指令は今の位置から始まる）
+  const bool settling = state.fresh_rx < robot::YAW_SETTLE_FRAMES;
+  if (settling || yaw_settling_ || !cmd.yaw_cmd_present) {
+    // 起動時 / 復電時の最初の YAW_SETTLE_FRAMES 枚とその直後の 1 回、および目標が無い間は、ランプを現在角に置く
+    // （次の指令は今の位置から始まる。最初のフレームの角度は当てにならない）
     yaw_ramp_ = state.info.position_;
     yaw_last_us_ = now_us;
   }
-  if (!cmd.yaw_cmd_present) {
-    // PC から視点の目標が来るまでトルクは出さず、状態読み出しでフィードバックだけ続ける（PC に関節角を返す）
+  yaw_settling_ = settling;
+  if (settling || !cmd.yaw_cmd_present) {
+    // 保留中と、PC から視点の目標が来るまでは、トルクを出さず、状態読み出しでフィードバックだけ続ける（PC に関節角を返す）
     rabcl::Can::PrepareLKMotorReadMotorState2(data);
     FillFrame(robot::JOINTS[robot::YAW].can_id, data, out);
     return true;

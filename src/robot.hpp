@@ -158,6 +158,9 @@ constexpr float YAW_OUTPUT_MAX = 800.0f;  // LK のトルク指令値（電流�
 // （2026-11-15、机上で 1 A 制限の電源が落ちた）。無限回転中の関節目標は SPIN_SPEED + CHASSIS_ROT_MAX（8 rad/s）で
 // 動くので、それより大きくしておく
 constexpr float YAW_RAMP_RATE = 10.0f;
+// 最初 / 途絶からの復帰から、このフレーム数のフィードバックが来るまで Yaw のトルクを出さない。
+// 24V 投入直後の最初のフレームの角度が raw 0（−YAW_ZERO_OFFSET）で、ランプがそこに合って ±8 A のキックが出たため
+constexpr uint32_t YAW_SETTLE_FRAMES = 3;
 
 // 首 Pitch（DM3507、MIT 位置制御。beta の値）。関節角 = PITCH_SIGN × モータ角 + PITCH_ZERO_OFFSET（REP-103: 前が下がると正、水平が 0）。
 // モータのゼロは DMTool の SaveZero で見上げ側のストッパー（−15°）に合わせた（2026-11-27）。符号は機体で確認して確定する

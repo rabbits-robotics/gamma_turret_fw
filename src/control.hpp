@@ -76,10 +76,11 @@ private:
     uint8_t err = 0;
     bool enabled = false;
     bool tripped = false;
-    bool reanchor = false;  // 脚: イネーブルが切 → 入になった（LegDamper を現在角に合わせ直す）。首 Yaw: 最初 / 途絶後のフィードバック（ランプを現在角から）
+    bool reanchor = false;  // 脚: イネーブルが切 → 入になった（LegDamper を現在角に合わせ直す）
     bool stale = false;     // フィードバック途絶（Tick が判定。復帰のフィードバックで解除）
     int64_t last_fb_us = 0;
     uint32_t rx = 0;
+    uint32_t fresh_rx = 0;  // 最初 / 途絶からの復帰から数えたフィードバックの枚数（首 Yaw の保留の判定に使う）
     float target = 0.0f;
     float effort = 0.0f;      // 最後に送った指令のフィードフォワードトルク（脚: tff、首 Yaw: トルク指令）
     bool commanded = false;   // 前回の Tick 以降にモータへ指令を送った（Tick が MOTOR_COMMAND に集めて戻す）
@@ -136,6 +137,7 @@ private:
   rabcl::PdGravityFf yaw_pd_;
   float yaw_ramp_ = 0.0f;       // 首 Yaw のランプ後の目標 [rad]（BuildYaw だけが触る）
   int64_t yaw_last_us_ = 0;     // 前回 BuildYaw がランプを進めた時刻
+  bool yaw_settling_ = true;    // 首 Yaw が保留中だった（明けた最初の 1 回でランプを合わせ直す。BuildYaw だけが触る）
   rabcl::CommandWatchdog watchdog_;
 
   uint32_t fire_pulse_us_ = robot::FIRE_IDLE_US;
