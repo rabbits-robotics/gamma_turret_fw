@@ -185,7 +185,10 @@ constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一�
 // 射出ローラー（ESC × 2、50 Hz サーボパルス）。起動直後から FIRE_IDLE_US（アーミング）。校正シーケンス（2000 → 1000 µs）は出さない:
 // BLHeli_S は範囲を保存するし、アーミング済みの ESC に 2000 µs を出すとフルスロットルになる（docs/superpowers/specs/2026-11-16-esc-pwm-design.md）
 constexpr uint32_t FIRE_IDLE_US = 1000;       // [us] 待機（BLHeli_S の既定 min 1040 未満 = ゼロスロットル）
-constexpr uint32_t FIRE_PULSE_US = 1200;      // [us] 射出（beta 実測値。gamma の実機で再調整）
+// 射出のパルス幅は、弾速の上限 30 m/s に対して、外れの 1 発でも超えない値にする。台上の実測（ゲームモジュールの弾速表示）:
+// 1200 µs 約 11 m/s、1300 µs 15.8〜16.3 m/s、1450 µs 16〜23.5 m/s（20 発）、1500 µs 約 25.8 m/s で 1 発だけ 31 m/s（不採用）。
+// 1300〜1500 µs は 100 µs あたり約 4.9 m/s。ESC の電源は 2S 用の DCDC 経由なので、24V 側の電圧には依らない
+constexpr uint32_t FIRE_PULSE_US = 1450;      // [us] 射出
 constexpr uint32_t FIRE_PULSE_MAX_US = 1800;  // [us] 通常ファームが出せる上限（校正に入る高いパルスを出さない）
 static_assert(FIRE_PULSE_US <= FIRE_PULSE_MAX_US, "fire pulse must stay below the calibration threshold");
 static_assert(FIRE_IDLE_US < FIRE_PULSE_US, "idle pulse must be below the fire pulse");
