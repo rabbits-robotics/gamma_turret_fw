@@ -222,11 +222,12 @@ constexpr int16_t FEED_SETTLE_COUNTS = 20;          // [count] |残り| がこ�
 constexpr uint8_t IMU_AXIS_MAP_CONFIG = 0x18;   // 本番向き（部品面が後ろ・USB-C が左）: X'←X, Y'←Z, Z'←Y。試験向き（部品面が上・USB-C が右）は 0x24 / 0x00。README の見込み 0x06 / 0x07 は pitch +90° になり不正解（2026-11-28）
 constexpr uint8_t IMU_AXIS_MAP_SIGN = 0x01;     // Z' だけ反転。0x07 だと水平面で 180° 回った座標になり pitch とジャイロの符号が逆だった（2026-11-28 機体で実測）
 constexpr float IMU_PITCH_SIGN = 1.0f;          // BNO055 の pitch → REP-103（前が下がると正）。試験向きで確定（前を下げて +0.19 rad）
-constexpr float IMU_ROLL_SIGN = -1.0f;          // BNO055 の roll → REP-103（右が下がると正）。試験向きで確定（右を下げて BNO055 は −0.25 rad）
+constexpr float IMU_ROLL_SIGN = 1.0f;           // BNO055 の roll → REP-103（右が下がると正）。本番向きの機体で確定（2026-12-05 接地。−1 では左リーン −8.6° が +7.8° と出た）。試験向きは −1 だった
 // ジャイロ → 機体座標（x 前、y 左、z 上）。body[i] = IMU_GYRO_SIGN[i] * sample.gyro[IMU_GYRO_INDEX[i]]。
 // 試験向きの実測: 前を下げると gyro[0] が正、右を下げると gyro[1] が正、左回りで gyro[2] が正（BNO055 の X は左右軸、Y は前後軸）
+// 本番向きの機体では x（ロール）だけ逆だった（2026-12-05 接地。+1 では左へ傾き始めるときに正と出た）
 constexpr int IMU_GYRO_INDEX[3] = {1, 0, 2};
-constexpr float IMU_GYRO_SIGN[3] = {1.0f, 1.0f, 1.0f};
+constexpr float IMU_GYRO_SIGN[3] = {-1.0f, 1.0f, 1.0f};
 constexpr uint8_t IMU_OPERATION_MODE = 0x08;    // IMU（加速度 + ジャイロ、磁気なし）
 constexpr bool IMU_USE_EXTERNAL_CRYSTAL = true;  // AE-BNO055-BO は XT1（FC-135 32.768 kHz）を XIN32/XOUT32 に実装（秋月説明書 2022-04-13 の回路図）
 constexpr uint32_t IMU_SAMPLE_PERIOD_MS = 10;   // 融合出力 100 Hz
