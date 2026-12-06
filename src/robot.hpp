@@ -138,8 +138,13 @@ constexpr float LEG_AZIMUTH[4] = {-PI_F / 4.0f, PI_F / 4.0f, -3.0f * PI_F / 4.0f
 constexpr float LEG_KP = 5.0f;           // [Nm/rad] 接地で決めた値（位置誤差 0.03 rad 未満、発振なし）。空中だけなら 1.0 で足りる
 constexpr float LEG_KD = 0.3f;           // [Nm·s/rad] kp に合わせて（空中は 0.1）
 constexpr float LEG_LOAD_FORCE = 17.0f;  // [N] 脚 1 本の荷重（接地の実測 71 N ÷ 4。位置誤差 0.03 rad 未満）。トルクは × dd/dθ
-constexpr float LEG_FRICTION_FF = 0.25f;  // [Nm] 摩擦分（脚モータ単体の実測 0.2〜0.3）
-constexpr float LEG_FRICTION_BAND = 0.04f;  // [rad] 摩擦分を差に比例させる幅（局所の傾き 0.25 / 0.04 ≈ 6 Nm/rad）。縁での振動を避ける
+// 摩擦分は、脚が動いている向きに足す（摩擦は動きに逆らうので）。空中で測った摩擦は 0.14〜0.22 Nm で、
+// いちばん小さいのは左前の 0.112 Nm（0.40 rad/s のとき）。実際の摩擦より大きくすると脚が勝手に動き続けるので、その約 7 割にする。
+// バネを切って手で動かした確認で、0.08 Nm で軽くなり、勝手に動き続けず、震えなかった
+constexpr float LEG_FRICTION_FF = 0.08f;    // [Nm] 摩擦分
+constexpr float LEG_FRICTION_DEAD = 0.05f;  // [rad/s] これより遅ければ摩擦分は 0。止まっているときの速度の読みは −0.007 rad/s で動かない
+constexpr float LEG_FRICTION_FULL = 0.25f;  // [rad/s] これ以上で摩擦分が最大。LEG_FRICTION_DEAD との間は直線
+constexpr float LEG_VELOCITY_TAU = 0.02f;   // [s] 速度をならす時定数。動いているときの速度の読みは ±0.1 rad/s ほど揺れる
 constexpr float LEG_RAMP_RATE = 4.0f;    // [rad/s] 目標の移動速度（しゃがみ 0.17 s）。0.5 / 1.0 / 2.0 は実機で遅かった
 constexpr float LEG_TORQUE_LIMIT = 4.0f;  // [Nm] 超えたらその脚をディセーブル（DM4310 定格 10 Nm）
 constexpr float LEG_TEMP_LIMIT = 80.0f;   // [℃] ロータ温度
