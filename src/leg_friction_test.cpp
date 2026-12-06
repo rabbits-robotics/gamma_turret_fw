@@ -19,6 +19,7 @@
 #include <rabcl/interface/can.hpp>
 #include <rabcl/utils/type.hpp>
 #include <rabcl_esp32/can_bus.hpp>
+#include <rabcl_esp32/debug_led.hpp>
 
 #include "board.hpp"
 #include "robot.hpp"
@@ -46,6 +47,17 @@ constexpr int CYCLES_MAX = 20;
 constexpr float KP_MAX = 20.0f;
 constexpr float KD_MAX = 2.0f;
 constexpr float LOAD_MAX_N = 40.0f;
+// 手で確かめるモード（コマンド c）
+constexpr float FEEL_KD = 0.02f;             // [Nm·s/rad] 速く動かしたときに、脚が勝手に動き続けないための小さな減衰
+constexpr float FEEL_FC_MAX = 0.30f;         // [Nm] 摩擦の補償の上限
+constexpr float FEEL_GRAV_MIN = -0.6f;       // [Nm] 脚の重さを支えるトルクの範囲（負 = 持ち上げる向き）
+constexpr float FEEL_GRAV_DEFAULT = -0.28f;  // [Nm] 空中の測定の「和の半分」の平均
+constexpr float FEEL_DEAD_DEFAULT = 0.05f;   // [rad/s] 速度の不感帯。止まっているときの読みは −0.007 で動かない
+constexpr float FEEL_FULL_DEFAULT = 0.25f;   // [rad/s] 補償が最大になる速度
+constexpr float FEEL_TFF_LIMIT = 0.8f;       // [Nm] フィードフォワードの合計の上限
+constexpr float FEEL_VEL_LIMIT = 8.0f;       // [rad/s] これを超えたら、すぐにディセーブルする
+constexpr float FEEL_GRAV_RAMP_S = 0.5f;     // [s] 重さの分を入れるのにかける時間
+constexpr float VEL_FILTER_ALPHA = 4.0f / 24.0f;  // 速度のならし。脚ごとの周期 4 ms、時定数 20 ms
 constexpr uint8_t DM_ERR_ENABLED = 1;
 constexpr uint8_t DM_ERR_FAULT_MIN = 8;  // 8〜E はモータ側の異常
 
@@ -65,6 +77,11 @@ struct Leg
   float kp = 0.0f;
   float kd = 0.0f;
   float tff = 0.0f;     // [Nm]
+  bool feel = false;          // 手で確かめるモード。送信のたびに、ならした速度から摩擦の補償を足す
+  float comp = 0.0f;          // [Nm] 摩擦の補償の大きさ（0 なら補償なし）
+  float comp_dead = 0.0f;     // [rad/s] 速度の不感帯
+  float comp_full = 1.0f;     // [rad/s] 補償が最大になる速度
+  float vel_filtered = 0.0f;  // [rad/s] ならした速度（送信のコールバックだけが書く）
   rabcl::MotorInfo info = {};
   uint8_t err = 0;
   int64_t last_fb_us = 0;
@@ -75,6 +92,7 @@ struct Leg
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 Leg legs[LEG_COUNT];
 CanBus * can = nullptr;
+rabcl_esp32::DebugLed * led3 = nullptr;  // 摩擦の補償が入のとき点灯
 uint32_t next_slot = 0;  // 送信のコールバックだけが触る
 
 // コンソールで変える設定
@@ -110,6 +128,17 @@ bool PollKey(char & c)
   return false;
 }
 
+// 不感帯つきの飽和: |v| <= dead で 0、|v| >= full で ±1、間は直線。符号は v と同じ
+float Saturate(float v, float dead, float full)
+{
+  const float a = std::fabs(v);
+  if (a <= dead || full <= dead) {
+    return 0.0f;
+  }
+  const float r = std::min((a - dead) / (full - dead), 1.0f);
+  return v > 0.0f ? r : -r;
+}
+
 // --- CAN ---
 
 // 1 ms ごとに 1 脚ずつ順に送る
@@ -132,6 +161,16 @@ void OnSlot(void *)
       rabcl::Can::PrepareDMMotorEnable(frame.data);
       break;
     case Send::MIT:
+      if (leg.feel) {
+        // 摩擦は動きに逆らうので、打ち消すトルクは動いている向きに足す
+        const float v = leg.vel_filtered + VEL_FILTER_ALPHA * (leg.info.velocity_ - leg.vel_filtered);
+        {
+          Critical critical;
+          legs[i].vel_filtered = v;
+        }
+        leg.tff = std::clamp(
+          leg.tff + leg.comp * Saturate(v, leg.comp_dead, leg.comp_full), -FEEL_TFF_LIMIT, FEEL_TFF_LIMIT);
+      }
       rabcl::Can::PrepareDMMotorMITCmd(
         leg.target, 0.0f, leg.kp, leg.kd, leg.tff,
         rabcl::Can::DM4310_PMAX, rabcl::Can::DM4310_VMAX, rabcl::Can::DM4310_TMAX, frame.data);
@@ -180,6 +219,8 @@ void DisableLegs()
       leg.kp = 0.0f;
       leg.kd = 0.0f;
       leg.tff = 0.0f;
+      leg.feel = false;
+      leg.comp = 0.0f;
     }
   }
   vTaskDelay(pdMS_TO_TICKS(DISABLE_HOLD_MS));
@@ -293,11 +334,17 @@ void PrintHelp()
     "                                          any key: stop and return. again: disable now\n"
     "  k <kp> <kd>                             MIT gains\n"
     "  f <N>                                   load feedforward [N] (0 in the air)\n"
+    "  c <fc> [grav] [dead] [full] [mask]      feel by hand: no spring, gravity torque grav [Nm] (default %.2f),\n"
+    "                                          friction compensation fc [Nm] along the velocity.\n"
+    "                                          dead / full [rad/s] default %.2f / %.2f. any key: toggle\n"
+    "                                          compensation (LED3 on = ON), q: quit\n"
     "  p                                       print leg status once\n"
     "  h                                       this help\n"
     "now: kp %.2f  kd %.2f  load %.1f N\n"
-    "csv: D,t_ms,phase(0 approach 1 sweep 2 return),then target,pos,vel,torque for FR FL BR BL\n",
-    CYCLES_DEFAULT, static_cast<double>(kp_setting), static_cast<double>(kd_setting),
+    "csv: D,t_ms,phase(0 approach 1 sweep 2 return, 10 feel OFF 11 feel ON),\n"
+    "     then target,pos,vel,torque for FR FL BR BL\n",
+    CYCLES_DEFAULT, static_cast<double>(FEEL_GRAV_DEFAULT), static_cast<double>(FEEL_DEAD_DEFAULT),
+    static_cast<double>(FEEL_FULL_DEFAULT), static_cast<double>(kp_setting), static_cast<double>(kd_setting),
     static_cast<double>(load_setting));
 }
 
@@ -485,6 +532,116 @@ void CmdRun(float lo, float hi, float period_s, int cycles, unsigned mask)
     static_cast<double>(torque_max[2]), static_cast<double>(torque_max[3]));
 }
 
+// 手で確かめるモード: バネは切り、脚の重さだけを支えた状態で、摩擦の補償をキーで入 / 切する。
+// イネーブル → 重さの分をゆっくり入れる → キーで入 / 切（LED3 が入のとき点灯）→ q で終わってディセーブル
+void CmdFeel(float fc, float grav, float dead, float full, unsigned mask)
+{
+  fc = std::clamp(fc, 0.0f, FEEL_FC_MAX);
+  grav = std::clamp(grav, FEEL_GRAV_MIN, 0.0f);
+  dead = std::clamp(dead, 0.0f, 1.0f);
+  full = std::clamp(full, dead + 0.01f, 5.0f);
+  mask &= 0xFu;
+  if (mask == 0) {
+    printf("usage: c <fc> [grav] [dead] [full] [mask]  (mask 1..15)\n");
+    return;
+  }
+  if (!EnableLegs()) {
+    return;
+  }
+  printf("feel: fc %.3f Nm, grav %.3f Nm, dead %.3f rad/s, full %.3f rad/s, mask %u, kd %.3f\n"
+    "compensation OFF. any key: toggle, q: quit\n",
+    static_cast<double>(fc), static_cast<double>(grav), static_cast<double>(dead), static_cast<double>(full),
+    mask, static_cast<double>(FEEL_KD));
+  {
+    Critical critical;
+    for (size_t i = 0; i < LEG_COUNT; ++i) {
+      if (mask & (1u << i)) {
+        legs[i].kp = 0.0f;
+        legs[i].kd = FEEL_KD;
+        legs[i].tff = 0.0f;
+        legs[i].comp = 0.0f;
+        legs[i].comp_dead = dead;
+        legs[i].comp_full = full;
+        legs[i].vel_filtered = legs[i].info.velocity_;
+        legs[i].feel = true;
+      }
+    }
+  }
+
+  bool on = false;
+  bool aborted = false;
+  uint32_t toggles = 0;
+  uint32_t rows = 0;
+  const int64_t t0 = NowUs();
+  TickType_t last_wake = xTaskGetTickCount();
+  while (true) {
+    vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(STEP_MS));
+    const int64_t now_us = NowUs();
+    Leg snapshot[LEG_COUNT];
+    {
+      Critical critical;
+      for (size_t i = 0; i < LEG_COUNT; ++i) {
+        snapshot[i] = legs[i];
+      }
+    }
+    char reason[64];
+    bool stop = CheckLegs(snapshot, now_us, reason, sizeof(reason));
+    for (size_t i = 0; i < LEG_COUNT && !stop; ++i) {
+      if (std::fabs(snapshot[i].info.velocity_) > FEEL_VEL_LIMIT) {
+        snprintf(reason, sizeof(reason), "leg %s: speed %.1f rad/s over limit", LEG_NAMES[i],
+          static_cast<double>(snapshot[i].info.velocity_));
+        stop = true;
+      }
+    }
+    if (stop) {
+      printf("ABORT: %s\n", reason);
+      aborted = true;
+      break;
+    }
+    char key;
+    if (PollKey(key)) {
+      if (key == 'q') {
+        break;
+      }
+      on = !on;
+      ++toggles;
+      led3->Set(on);
+      printf("compensation %s\n", on ? "ON" : "OFF");
+    }
+
+    // 重さの分は、始めの FEEL_GRAV_RAMP_S でゆっくり入れる。入 / 切で変わるのは摩擦の補償だけ
+    const float elapsed_s = static_cast<float>(now_us - t0) / 1e6f;
+    const float grav_now = grav * std::min(elapsed_s / FEEL_GRAV_RAMP_S, 1.0f);
+    {
+      Critical critical;
+      for (size_t i = 0; i < LEG_COUNT; ++i) {
+        if (mask & (1u << i)) {
+          legs[i].tff = grav_now;
+          legs[i].comp = on ? fc : 0.0f;
+        }
+      }
+    }
+
+    printf("D,%lu,%d", static_cast<unsigned long>((now_us - t0) / 1000), on ? 11 : 10);
+    for (size_t i = 0; i < LEG_COUNT; ++i) {
+      printf(",%.4f,%.4f,%.3f,%.4f", static_cast<double>(snapshot[i].info.position_),
+        static_cast<double>(snapshot[i].info.position_), static_cast<double>(snapshot[i].info.velocity_),
+        static_cast<double>(snapshot[i].info.torque_));
+    }
+    printf("\n");
+    ++rows;
+  }
+
+  led3->Set(false);
+  DisableLegs();  // 補償の設定もここで消える
+  char leftover;
+  while (PollKey(leftover)) {
+    // 押されたキーの残りを、次のコマンドに混ぜない
+  }
+  printf("%s: rows %lu, %.1f s, toggles %lu\n", aborted ? "aborted" : "done", static_cast<unsigned long>(rows),
+    static_cast<double>(NowUs() - t0) / 1e6, static_cast<unsigned long>(toggles));
+}
+
 void Dispatch(char * line)
 {
   char cmd = 0;
@@ -519,6 +676,19 @@ void Dispatch(char * line)
       load_setting = std::clamp(a, 0.0f, LOAD_MAX_N);
       printf("load %.1f N\n", static_cast<double>(load_setting));
       break;
+    case 'c': {
+        float fc = 0.0f;
+        float grav = FEEL_GRAV_DEFAULT;
+        float dead = FEEL_DEAD_DEFAULT;
+        float full = FEEL_FULL_DEFAULT;
+        long feel_mask = 0xF;
+        if (sscanf(line, " %*c %f %f %f %f %ld", &fc, &grav, &dead, &full, &feel_mask) < 1) {
+          printf("usage: c <fc> [grav] [dead] [full] [mask]\n");
+          break;
+        }
+        CmdFeel(fc, grav, dead, full, static_cast<unsigned>(feel_mask));
+        break;
+      }
     case 'p': CmdPrint(); break;
     case 'h': PrintHelp(); break;
     default: printf("unknown command '%c' (h for help)\n", cmd); break;
@@ -552,6 +722,10 @@ extern "C" void app_main(void)
   esp_timer_handle_t timer = nullptr;
   ESP_ERROR_CHECK(esp_timer_create(&timer_args, &timer));
   ESP_ERROR_CHECK(esp_timer_start_periodic(timer, SLOT_US));
+
+  static rabcl_esp32::DebugLed led(rabcl_esp32::DebugLedConfig{board::DEBUG_LED3_PIN, true});
+  ESP_ERROR_CHECK(led.Start());
+  led3 = &led;
 
   ESP_LOGI(TAG, "leg friction test mode: CAN2 tx=G%d rx=G%d, legs only (DM4310 x 4)",
     static_cast<int>(board::CAN2_TX_PIN), static_cast<int>(board::CAN2_RX_PIN));
