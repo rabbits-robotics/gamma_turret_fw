@@ -45,7 +45,9 @@ Controller::Controller(Comm & comm, ImuStore & imu)
   posture_(rabcl::BodyPostureConfig{
       robot::LEG_LINKAGE, robot::LEG_DROP_MIN, robot::LEG_DROP_MAX, robot::LEG_TILT_RADIUS,
       {robot::LEG_AZIMUTH[0], robot::LEG_AZIMUTH[1], robot::LEG_AZIMUTH[2], robot::LEG_AZIMUTH[3]}}),
-  yaw_pd_(robot::YAW_KP, robot::YAW_KD, robot::YAW_GRAVITY_FF, robot::YAW_OUTPUT_MAX),
+  yaw_pid_(rabcl::AnglePidConfig{
+      robot::YAW_KP, robot::YAW_KI, robot::YAW_KD, robot::YAW_OUTPUT_MAX,
+      robot::YAW_I_MAX, robot::YAW_I_ZONE, robot::YAW_I_DEADBAND, robot::YAW_I_VEL_MAX}),
   watchdog_(robot::WATCHDOG_S)
 {
 }
@@ -290,6 +292,7 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
     state = joints_[robot::YAW];
   }
   if (state.rx == 0 || state.stale) {
+    yaw_pid_.Reset();  // 積もった積分を、復帰の瞬間に出さない
     return false;  // フィードバックが無い / 古い（電源断）間はトルクを出さない（1 Hz の状態読み出しが呼び起こす）
   }
   uint8_t data[8];
@@ -299,6 +302,7 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
     // （次の指令は今の位置から始まる。最初のフレームの角度は当てにならない）
     yaw_ramp_ = state.info.position_;
     yaw_last_us_ = now_us;
+    yaw_pid_.Reset();
   }
   yaw_settling_ = settling;
   if (settling || !cmd.yaw_cmd_present) {
@@ -317,7 +321,11 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
   const float diff = std::clamp(rabcl::Utils::WrapPi(goal - yaw_ramp_), -step, step);
   yaw_ramp_ = rabcl::Utils::WrapPi(yaw_ramp_ + diff);
   const float target = yaw_ramp_;
-  const float torque = yaw_pd_.CalcAngular(target, state.info.position_, state.info.velocity_);
+  // 無限回転中は、首の目標が胴体の回転（+wz）と逆向きに動く。その速さを D 項の速度の目標にして、引き戻す力を出さない。
+  // 普通の旋回では、胴体の向きの推定を据え置いていて首の目標は動かないので、入れない。車輪に電源が無い間は胴体が回らない
+  const float vel_target = (cmd.infinite_rotation && cmd.wheels_powered) ? -ChassisWz(cmd) : 0.0f;
+  const float torque = yaw_pid_.Calc(
+    target, vel_target, state.info.position_, state.info.velocity_, dt);
   rabcl::Can::PrepareLKMotorTorqueCmd(static_cast<int16_t>(torque), data);
   FillFrame(robot::JOINTS[robot::YAW].can_id, data, out);
   {

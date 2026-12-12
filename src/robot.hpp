@@ -149,7 +149,7 @@ constexpr float LEG_RAMP_RATE = 4.0f;    // [rad/s] 目標の移動速度（し�
 constexpr float LEG_TORQUE_LIMIT = 4.0f;  // [Nm] 超えたらその脚をディセーブル（DM4310 定格 10 Nm）
 constexpr float LEG_TEMP_LIMIT = 80.0f;   // [℃] ロータ温度
 
-// 首 Yaw（MHF5005、LK トルク指令。beta の yaw_pd）
+// 首 Yaw（MHF5005、LK トルク指令。rabcl の AnglePid）
 constexpr float YAW_ZERO_OFFSET = 1.856f;  // [rad] エンコーダ 0 と機体前方のずれ。機体で実測（砲身を正面に手で合わせてエンコーダ 1.856。左に回すと増える）。首を組み替えたら測り直す
 // 砲塔を載せた状態で決めた値（KP / KD）。kd / kp の比は 0.15（beta は 0.12）。実測:
 //   50 / 5（モータ単体で合わせた値）は、砲塔の静摩擦（0.2〜0.8 A、位置で変わる）に負けて残差 0.3 rad
@@ -159,7 +159,15 @@ constexpr float YAW_ZERO_OFFSET = 1.856f;  // [rad] エンコーダ 0 と機体�
 // beta の 5000 / 600 は、砲塔とギアが付いた状態では発振せず、モータ単体では激しく発振した
 constexpr float YAW_KP = 3000.0f;
 constexpr float YAW_KD = 450.0f;
-constexpr float YAW_GRAVITY_FF = 0.0f;
+// 積分項。リーンで首の軸が傾くと、首の重さの偏りを支える 0.6〜1.0 A を P 項が出して、0.021 rad の残差が残った（水平では 0.013 rad）。
+// 静止摩擦と組み合わさって行ったり来たりしないよう、小さな誤差では積もらせない。大きな誤差と、出力が張り付いている間も積もらせない
+constexpr float YAW_KI = 10000.0f;        // [指令値 / (rad·s)] KP ÷ KI = 0.3 s。0.02 rad の残差なら、0.3 s で P 項と同じ大きさ（約 0.6 A）まで積もる
+constexpr float YAW_I_MAX = 150.0f;       // [指令値] 積分の項の上限（1.5 A）。リーン中に P 項が支えていた 0.6〜1.0 A の 1.5 倍
+constexpr float YAW_I_ZONE = 0.2f;        // [rad] これより大きい誤差（視点を大きく振った直後、無限回転の入り）では積もらせない
+constexpr float YAW_I_DEADBAND = 0.003f;  // [rad] これより小さい誤差では積もらせない。残差の狙いはこの値以下
+// 視点を動かしている間と、止めた直後に追いつく間は、D 項の遅れ（KD ÷ KP × 速度）で誤差が出る。それを積もらせると、
+// 止まったあとに行き過ぎる（0.5 rad/s で 1 s 振ると、上限まで積もって 0.05 rad）。速度の目標との差が小さい間だけ積もらせる
+constexpr float YAW_I_VEL_MAX = 0.05f;    // [rad/s] 関節の速度と速度の目標の差がこれより大きい間は積もらせない（約 3 deg/s）
 constexpr float YAW_OUTPUT_MAX = 800.0f;  // LK のトルク指令値（電流の LSB 単位 0.01 A）。台上の実測: 400 だとマウスを速く振ったとき張り付いたまま 7 rad/s で 0.44 rad 行き過ぎて揺れ戻る。800 で最高 10 rad/s、行き過ぎ 0.2〜0.3 rad・0.5 s で収まる。機体全体 10 A の天井に収める
 // 目標の移動速度の上限 [rad/s]。起動時 / 復電時は現在角から始めるので、目標との差が大きくても全力で突進しない
 // （全力で動かすと、机上の 1 A 制限の電源が落ちた）。無限回転中の関節目標は SPIN_SPEED + CHASSIS_ROT_MAX（7 rad/s）で
@@ -187,7 +195,7 @@ constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ�
 constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の上限（操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
 constexpr float WHEEL_VEL_MAX = 24.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 60 %（販売店の仕様。公式の資料では未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
-constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。旋回分の車輪 17.5 rad/s、残りで前進 0.34 m/s。Yaw の速度 FF が無いので、回転中の視点は KD / KP × 4.0 = 0.6 rad ずれる（接地の実測 0.52 rad）。突入のランプは入れない: 接地で突入したときの車輪トルクは最大 0.7 Nm で、定格 1.35 Nm に収まる
+constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。旋回分の車輪 17.5 rad/s、残りで前進 0.34 m/s。回転中は、この速さを Yaw の D 項の速度の目標に入れる（入れないと、視点が KD / KP × 4.0 = 0.6 rad ずれる。接地の実測 0.52 rad）。突入のランプは入れない: 接地で突入したときの車輪トルクは最大 0.7 Nm で、定格 1.35 Nm に収まる
 
 // 射出ローラー（ESC × 2、50 Hz サーボパルス）。起動直後から FIRE_IDLE_US（アーミング）。校正シーケンス（2000 → 1000 µs）は出さない:
 // BLHeli_S は範囲を保存するし、アーミング済みの ESC に 2000 µs を出すとフルスロットルになる（docs/superpowers/specs/2026-11-16-esc-pwm-design.md）
