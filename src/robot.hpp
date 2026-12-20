@@ -199,7 +199,7 @@ constexpr double WHEEL_D = 0.075;  // [m] 車輪径（φ75）
 constexpr double BODY_D = 0.328;   // [m] 車輪の接地点の配置径（= 2 × LEG_TILT_RADIUS、中間の車高。車高で ±2% 変わるのは無視）
 constexpr float WHEEL_SIGN = 1.0f;  // beta は −1。gamma は 1:1 ギア 1 段でモータと車輪が逆回転するので +1（実機で確認）
 constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ渡す旋回 wz の符号。+1 だと、接地で wz +2.0 のとき胴体が右回りだった（首が +1.9 rad/s で視点を保った）ので反転（REP-103: 正 = 左回り）。並進は正しいので WHEEL_SIGN は触らない。ChassisWz()（胴体姿勢の積分）には掛けない。根本の原因は rabcl OmniDrive の式: 並進の項は車輪の正方向を時計回りの接線に取っているのに、旋回の項は全輪に +wz を足す（左回りを正にするなら −wz）
-constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の上限（操作の上限は PC 側の launch）
+constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の並進の上限（vx と vy の合成の大きさ。操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
 constexpr float WHEEL_VEL_MAX = 24.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 60 %（販売店の仕様。公式の資料では未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
 constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。旋回分の車輪 17.5 rad/s、残りで前進 0.34 m/s。回転中は、この速さを Yaw の D 項の速度の目標に入れる（入れないと、視点が KD / KP × 4.0 = 0.6 rad ずれる。接地の実測 0.52 rad）。突入のランプは入れない: 接地で突入したときの車輪トルクは最大 0.7 Nm で、定格 1.35 Nm に収まる

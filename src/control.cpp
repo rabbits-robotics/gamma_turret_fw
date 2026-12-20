@@ -178,11 +178,13 @@ float Controller::ChassisWz(const CommandSnapshot & cmd) const
 bool Controller::BuildWheel(
   robot::Joint joint, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out)
 {
-  float vx = 0.0f;
-  float vy = 0.0f;
+  double vx = 0.0;
+  double vy = 0.0;
   if (!cmd.lost) {
-    vx = std::clamp(cmd.chassis_vel.vx, -robot::CHASSIS_VEL_MAX, robot::CHASSIS_VEL_MAX);
-    vy = std::clamp(cmd.chassis_vel.vy, -robot::CHASSIS_VEL_MAX, robot::CHASSIS_VEL_MAX);
+    // 並進は、合成の大きさで切る（向きは保つ。斜めでも上限は同じ）
+    vx = cmd.chassis_vel.vx;
+    vy = cmd.chassis_vel.vy;
+    rabcl::Utils::LimitNorm(vx, vy, robot::CHASSIS_VEL_MAX);
   }
   const float wz = ChassisWz(cmd);
   float yaw_angle;
