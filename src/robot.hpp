@@ -202,6 +202,11 @@ constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ�
 constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の並進の上限（vx と vy の合成の大きさ。操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
 constexpr float WHEEL_VEL_MAX = 24.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 60 %（販売店の仕様。公式の資料では未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
+// 車輪の加速の上限 [rad/s²]。車輪に送る直前で、4 輪をそろえて掛ける（rabcl WheelRamp）。0 にすると、なだらかにしない。
+// 38 は、直進 0.6 m/s（車輪 11.3 rad/s）まで 0.30 s、無限回転（車輪 17.5 rad/s）まで 0.46 s。車体の並進で約 2 m/s²。
+// モータ側の加速の頭打ち（実測で約 90 rad/s²）より緩くないと効かない。無限回転しながら並進すると、車輪の指令は
+// 正弦波で動き、最大で（WHEEL_VEL_MAX − 旋回分）× SPIN_SPEED = 26 rad/s² 要る。これより小さくすると、進む向きが遅れる
+constexpr float WHEEL_ACCEL_MAX = 38.0f;
 constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。旋回分の車輪 17.5 rad/s、残りで前進 0.34 m/s。回転中は、この速さを Yaw の D 項の速度の目標に入れる（入れないと、視点が KD / KP × 4.0 = 0.6 rad ずれる。接地の実測 0.52 rad）。突入のランプは入れない: 接地で突入したときの車輪トルクは最大 0.7 Nm で、定格 1.35 Nm に収まる
 
 // 射出ローラー（ESC × 2、50 Hz サーボパルス）。起動直後から FIRE_IDLE_US（アーミング）。校正シーケンス（2000 → 1000 µs）は出さない:

@@ -42,6 +42,8 @@ Controller::Controller(Comm & comm, ImuStore & imu)
 : comm_(comm), imu_(imu),
   legs_{LegControl(LEG_CONFIG), LegControl(LEG_CONFIG), LegControl(LEG_CONFIG), LegControl(LEG_CONFIG)},
   omni_(robot::WHEEL_D, robot::BODY_D),
+  wheel_ramp_(rabcl::WheelRampConfig{
+      robot::WHEEL_ACCEL_MAX, robot::CHASSIS_ROT_SIGN * static_cast<float>(robot::WHEEL_D / robot::BODY_D)}),
   posture_(rabcl::BodyPostureConfig{
       robot::LEG_LINKAGE, robot::LEG_DROP_MIN, robot::LEG_DROP_MAX, robot::LEG_TILT_RADIUS,
       {robot::LEG_AZIMUTH[0], robot::LEG_AZIMUTH[1], robot::LEG_AZIMUTH[2], robot::LEG_AZIMUTH[3]}}),
@@ -149,7 +151,7 @@ bool Controller::BuildCommand(robot::Joint joint, int64_t now_us, rabcl_esp32::C
     cmd = snapshot_;
   }
   if (robot::IsWheel(joint)) {
-    return BuildWheel(joint, cmd, out);
+    return BuildWheel(joint, now_us, cmd, out);
   }
   if (robot::IsLeg(joint)) {
     return BuildLeg(joint, now_us, cmd, out);
@@ -176,7 +178,7 @@ float Controller::ChassisWz(const CommandSnapshot & cmd) const
 }
 
 bool Controller::BuildWheel(
-  robot::Joint joint, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out)
+  robot::Joint joint, int64_t now_us, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out)
 {
   double vx = 0.0;
   double vy = 0.0;
@@ -215,7 +217,19 @@ bool Controller::BuildWheel(
   for (double & w : wheel) {
     w = rot + scale * w;
   }
-  const float v = robot::WHEEL_SIGN * static_cast<float>(wheel[joint - robot::WHEEL_FR]);
+  // 車輪に送る直前で、4 輪をそろえて加速の上限を掛ける（上限で縮めたあとなので、指令を 0 にすればすぐ下がり始める）
+  const float target[4] = {
+    static_cast<float>(wheel[0]), static_cast<float>(wheel[1]), static_cast<float>(wheel[2]),
+    static_cast<float>(wheel[3])};
+  float v;
+  {
+    Critical critical(lock_);
+    const float dt = wheel_last_us_ == 0 ?
+      0.0f : std::clamp(static_cast<float>(now_us - wheel_last_us_) / 1e6f, 0.0f, MAX_DT_S);
+    wheel_last_us_ = now_us;
+    wheel_ramp_.Update(target, dt);
+    v = robot::WHEEL_SIGN * wheel_ramp_.wheel(joint - robot::WHEEL_FR);
+  }
 
   uint8_t data[8];
   rabcl::Can::PrepareDMMotorVelocityCmd(v, data);
@@ -289,9 +303,11 @@ bool Controller::BuildLeg(
 bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out)
 {
   JointState state;
+  float vel_target;
   {
     Critical critical(lock_);
     state = joints_[robot::YAW];
+    vel_target = wheel_ramp_.yaw_rate_target();
   }
   if (state.rx == 0 || state.stale) {
     yaw_pid_.Reset();  // 積もった積分を、復帰の瞬間に出さない
@@ -324,8 +340,8 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
   yaw_ramp_ = rabcl::Utils::WrapPi(yaw_ramp_ + diff);
   const float target = yaw_ramp_;
   // 無限回転中は、首の目標が胴体の回転（+wz）と逆向きに動く。その速さを D 項の速度の目標にして、引き戻す力を出さない。
+  // 速さは、なだらかにしたあとの車輪の指令から出す（vel_target。入りと終わりの傾きの間も、車輪と同じ形で動く）。
   // 普通の旋回では、胴体の向きの推定を据え置いていて首の目標は動かないので、入れない。車輪に電源が無い間は胴体が回らない
-  const float vel_target = (cmd.infinite_rotation && cmd.wheels_powered) ? -ChassisWz(cmd) : 0.0f;
   const float torque = yaw_pid_.Calc(
     target, vel_target, state.info.position_, state.info.velocity_, dt);
   rabcl::Can::PrepareLKMotorTorqueCmd(static_cast<int16_t>(torque), data);
@@ -422,6 +438,8 @@ void Controller::Tick(int64_t now_us)
   bool any_dm_seen = false;
   bool all_dm_stale = true;
   bool wheels_powered = false;
+  bool yaw_tracking;
+  float body_wz;
   float yaw_angle;
   {
     Critical critical(lock_);
@@ -444,16 +462,21 @@ void Controller::Tick(int64_t now_us)
         wheels_powered = true;
       }
     }
+    // 無限回転のモードと車輪の電源を伝える（電源が無い間は、なだらかにした値を 0 に戻す）
+    wheel_ramp_.SetMode(cmd.infinite_rotation, wheels_powered);
+    yaw_tracking = wheel_ramp_.yaw_tracking();
+    body_wz = wheel_ramp_.wz();
     yaw_angle = joints_[robot::YAW].info.position_;
   }
   const bool motor_power_lost = any_dm_seen && all_dm_stale;
   cmd.wheels_powered = wheels_powered;
 
   // 胴体の向き: IMU が有効で安定化ありなら IMU − 首関節角、そうでなければ旋回速度の積分（yaw_ff 相当）。
-  // yaw は無限回転中だけ追う（視点を世界に保つ）。普通の旋回（L2 / R2）では据え置き = 首は胴体と一緒に回る。
+  // yaw は無限回転中と、切ったあとで車輪の旋回が収まるまでの間だけ追う（視点を世界に保つ）。
+  // 普通の旋回（L2 / R2）では据え置き = 首は胴体と一緒に回る。
   // 車輪に電源が無い（回っていない）間は積分しない
   const ImuState imu = imu_.Get();
-  attitude_.SetYawTracking(cmd.infinite_rotation);
+  attitude_.SetYawTracking(yaw_tracking);
   const bool use_imu = imu.valid && stabilize != 0;
   if (use_imu && !imu_used_) {
     // IMU が使えるようになった / 再初期化された / 安定化を入れた: IMU の yaw 基準（モード投入時 = 0）を
@@ -469,7 +492,7 @@ void Controller::Tick(int64_t now_us)
       last_imu_time_us_ = imu.time_us;
     }
   } else if (cmd.wheels_powered) {
-    attitude_.UpdateFromChassisRate(ChassisWz(cmd), dt);
+    attitude_.UpdateFromChassisRate(body_wz, dt);
   }
   cmd.body = attitude_.Get();
 

@@ -1,6 +1,6 @@
 // Controller: PC の指令（Comm）、モータのフィードバック（CAN 受信タスク）、IMU（ImuStore）を持ち、
 // 送信スケジューラから呼ばれて関節ごとの CAN 指令をその場で作る。
-//   車輪: OmniDrive（視点基準）+ 無限回転 → 速度指令
+//   車輪: OmniDrive（視点基準）+ 無限回転 → WheelRamp（4 輪をそろえて加速の上限）→ 速度指令
 //   脚:   BodyPosture の目標 → LegDamper → MIT 指令。トルク / 温度超過でディセーブル
 //   首 Yaw: Gimbal（視点の目標 − 胴体の向き）→ AnglePid（無限回転中は速度の目標つき。積分項あり）→ LK トルク
 //   首 Pitch: 視点目標を可動角に収めて MIT 位置指令（モータ内の PD）
@@ -21,6 +21,7 @@
 #include <rabcl/controller/gimbal.hpp>
 #include <rabcl/controller/leg_damper.hpp>
 #include <rabcl/controller/omni_drive.hpp>
+#include <rabcl/controller/wheel_ramp.hpp>
 #include <rabcl/protocol/protocol.hpp>
 #include <rabcl/utils/type.hpp>
 #include <rabcl_esp32/can_bus.hpp>
@@ -115,7 +116,8 @@ private:
   static constexpr uint8_t DM_ERR_ENABLED = 1;
   static constexpr uint8_t DM_ERR_FAULT_MIN = 8;  // 8〜E はモータ側の異常（過電圧 / 過電流 / 過熱 / 過負荷など）
 
-  bool BuildWheel(robot::Joint joint, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out);
+  bool BuildWheel(
+    robot::Joint joint, int64_t now_us, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out);
   bool BuildLeg(
     robot::Joint joint, int64_t now_us, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out);
   bool BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp32::CanFrame & out);
@@ -131,6 +133,8 @@ private:
   CommandSnapshot snapshot_;
 
   rabcl::OmniDrive omni_;
+  rabcl::WheelRamp wheel_ramp_;  // lock_ で守る（BuildWheel / BuildYaw と Tick が触る）
+  int64_t wheel_last_us_ = 0;   // 前回 BuildWheel が wheel_ramp_ を進めた時刻（lock_ で守る）
   rabcl::BodyPosture posture_;
   rabcl::BodyAttitude attitude_;
   rabcl::Gimbal gimbal_;
