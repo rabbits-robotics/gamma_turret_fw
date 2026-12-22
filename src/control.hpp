@@ -4,6 +4,7 @@
 //   脚:   BodyPosture の目標 → LegDamper → MIT 指令。トルク / 温度超過でディセーブル
 //   首 Yaw: Gimbal（視点の目標 − 胴体の向き）→ AnglePid（無限回転中は速度の目標つき。積分項あり）→ LK トルク
 //   首 Pitch: 視点目標を可動角に収めて MIT 位置指令（モータ内の PD）
+//   首の調整用の値（ゲイン、Yaw の速度の目標の効き、IMU を先へ進める時間）は、PC から変えられる（robot.hpp）
 //   首 Roll: モータが無い（送らない）
 // 共有状態は短い critical section（スピンロック）で守る。critical section の中では Comm の mutex を取らない
 // （Comm は Tick / ImuTask / CanReceiver のタスク文脈からだけ呼ぶ）
@@ -15,6 +16,7 @@
 #include <freertos/FreeRTOS.h>
 
 #include <rabcl/controller/angle_pid.hpp>
+#include <rabcl/controller/angle_rate.hpp>
 #include <rabcl/controller/body_attitude.hpp>
 #include <rabcl/controller/body_posture.hpp>
 #include <rabcl/controller/command_watchdog.hpp>
@@ -110,6 +112,12 @@ private:
     bool lost = true;
     bool wheels_powered = false;  // 車輪のどれかからフィードバックが来ている（旋回速度の積分に使う）
     rabcl::Attitude body = {0.0f, 0.0f, 0.0f};
+    // 首のゲイン（調整用の値を受けていれば、その値。受けていない / 途絶中は robot.hpp の値）
+    float yaw_kp = robot::YAW_KP;
+    float yaw_kd = robot::YAW_KD;
+    float pitch_kp = robot::PITCH_KP;
+    float pitch_kd = robot::PITCH_KD;
+    float yaw_ff_rate = 0.0f;  // 視点の Yaw の指令が動く速さ × 効き [rad/s]（首 Yaw の速度の目標に足す）
   };
 
   static constexpr float MAX_DT_S = 0.05f;  // ランプ・積分の dt 上限（スロットが飛んだとき用）
@@ -138,7 +146,8 @@ private:
   rabcl::BodyPosture posture_;
   rabcl::BodyAttitude attitude_;
   rabcl::Gimbal gimbal_;
-  rabcl::AnglePid yaw_pid_;
+  rabcl::AnglePid yaw_pid_;      // BuildYaw だけが触る
+  rabcl::AngleRate yaw_cmd_rate_;  // 視点の Yaw の指令が動く速さ（Tick だけが触る）
   float yaw_ramp_ = 0.0f;       // 首 Yaw のランプ後の目標 [rad]（BuildYaw だけが触る）
   int64_t yaw_last_us_ = 0;     // 前回 BuildYaw がランプを進めた時刻
   bool yaw_settling_ = true;    // 首 Yaw が保留中だった（明けた最初の 1 回でランプを合わせ直す。BuildYaw だけが触る）

@@ -43,6 +43,10 @@ public:
   bool GetChassisVel(rabcl::protocol::ChassisVel & vel) const;
   bool GetBodyPose(rabcl::protocol::BodyPose & pose) const;
   bool GetMode(uint8_t id, uint8_t & value) const;
+  // そのモードを「受けていない」に戻す（次に受けるまで GetMode が false を返す）
+  void ClearMode(uint8_t id);
+  // 覚えている関節の指令の kp / kd を 0（既定の値を使う）に戻す。位置などはそのまま
+  void ClearJointGains(uint8_t id);
   // 下りのフレームを最後に受けた時刻 [us]（esp_timer）。0 = まだ受けていない
   int64_t last_rx_time_us() const;
 

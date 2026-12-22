@@ -188,7 +188,7 @@ void LogPc(const Comm & comm, const Controller & controller)
   rabcl::protocol::BodyPose pose;
   const bool has_vel = comm.GetChassisVel(vel);
   const bool has_pose = comm.GetBodyPose(pose);
-  // モード 5 つ（load fire speed chassis stabilize。未受信は -）と首の目標（yaw / pitch の JOINT_CMD。未受信は -）
+  // モード（load fire speed chassis stabilize yaw_ff imu_lead の順。値の 1 の位だけ。未受信は -）と首の目標（yaw / pitch の JOINT_CMD。未受信は -）
   char modes[16];
   for (int i = 0; i < robot::MODE_COUNT; ++i) {
     uint8_t v = 0;

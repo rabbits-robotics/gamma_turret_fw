@@ -149,6 +149,25 @@ bool Comm::GetMode(uint8_t id, uint8_t & value) const
   return true;
 }
 
+void Comm::ClearMode(uint8_t id)
+{
+  if (id >= robot::MODE_COUNT) {
+    return;
+  }
+  Lock lock(mutex_);
+  mode_present_[id] = false;
+}
+
+void Comm::ClearJointGains(uint8_t id)
+{
+  if (id >= robot::JOINT_COUNT) {
+    return;
+  }
+  Lock lock(mutex_);
+  joint_cmd_[id].kp = 0.0f;
+  joint_cmd_[id].kd = 0.0f;
+}
+
 // --- 送信タスク ---
 
 void Comm::TxTaskEntry(void * arg)

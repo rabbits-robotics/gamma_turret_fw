@@ -27,6 +27,19 @@ constexpr rabcl::LegDamperConfig LEG_CONFIG = {
   robot::LEG_KP, robot::LEG_KD, robot::LEG_FRICTION_FF, robot::LEG_FRICTION_DEAD, robot::LEG_FRICTION_FULL,
   robot::LEG_VELOCITY_TAU, robot::LEG_RAMP_RATE};
 
+// 調整用のゲイン: 使う条件を満たし、受けた値が 0 より大きければ、上限で切って使う。それ以外は既定の値
+float TuneGain(bool use, float value, float fallback, float max)
+{
+  return use && std::isfinite(value) && value > 0.0f ? std::min(value, max) : fallback;
+}
+
+// 調整用のモードの値: 受けていて TUNE_DEFAULT でなければ、上限で切った値 × scale。それ以外は既定の値
+float TuneMode(bool present, uint8_t value, uint8_t max, float scale, float fallback)
+{
+  return present && value != robot::TUNE_DEFAULT ?
+         static_cast<float>(std::min(value, max)) * scale : fallback;
+}
+
 void FillFrame(uint32_t id, const uint8_t data[8], rabcl_esp32::CanFrame & out)
 {
   out.id = id;
@@ -50,6 +63,7 @@ Controller::Controller(Comm & comm, ImuStore & imu)
   yaw_pid_(rabcl::AnglePidConfig{
       robot::YAW_KP, robot::YAW_KI, robot::YAW_KD, robot::YAW_OUTPUT_MAX,
       robot::YAW_I_MAX, robot::YAW_I_ZONE, robot::YAW_I_DEADBAND, robot::YAW_I_VEL_MAX}),
+  yaw_cmd_rate_(rabcl::AngleRateConfig{robot::YAW_VEL_FF_TAU, robot::YAW_RAMP_RATE}),
   watchdog_(robot::WATCHDOG_S)
 {
 }
@@ -307,7 +321,14 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
   {
     Critical critical(lock_);
     state = joints_[robot::YAW];
-    vel_target = wheel_ramp_.yaw_rate_target();
+    vel_target = wheel_ramp_.yaw_rate_target() + cmd.yaw_ff_rate;
+  }
+  // 調整用のゲインが変わったら差し替える（積もった積分は残る）
+  if (cmd.yaw_kp != yaw_pid_.config().kp || cmd.yaw_kd != yaw_pid_.config().kd) {
+    rabcl::AnglePidConfig config = yaw_pid_.config();
+    config.kp = cmd.yaw_kp;
+    config.kd = cmd.yaw_kd;
+    yaw_pid_.SetConfig(config);
   }
   if (state.rx == 0 || state.stale) {
     yaw_pid_.Reset();  // 積もった積分を、復帰の瞬間に出さない
@@ -341,7 +362,8 @@ bool Controller::BuildYaw(int64_t now_us, const CommandSnapshot & cmd, rabcl_esp
   const float target = yaw_ramp_;
   // 無限回転中は、首の目標が胴体の回転（+wz）と逆向きに動く。その速さを D 項の速度の目標にして、引き戻す力を出さない。
   // 速さは、なだらかにしたあとの車輪の指令から出す（vel_target。入りと終わりの傾きの間も、車輪と同じ形で動く）。
-  // 普通の旋回では、胴体の向きの推定を据え置いていて首の目標は動かないので、入れない。車輪に電源が無い間は胴体が回らない
+  // 普通の旋回では、胴体の向きの推定を据え置いていて首の目標は動かないので、入れない。車輪に電源が無い間は胴体が回らない。
+  // 視点の指令が動く速さの分（yaw_ff_rate。効きが 0 なら 0）も足してある
   const float torque = yaw_pid_.Calc(
     target, vel_target, state.info.position_, state.info.velocity_, dt);
   rabcl::Can::PrepareLKMotorTorqueCmd(static_cast<int16_t>(torque), data);
@@ -383,7 +405,7 @@ bool Controller::BuildPitch(const CommandSnapshot & cmd, rabcl_esp32::CanFrame &
   // 関節角 → モータ角（can_sched の変換の逆）。ゲインは向きに依らない
   const float motor_target = robot::PITCH_SIGN * (target - robot::PITCH_ZERO_OFFSET);
   rabcl::Can::PrepareDMMotorMITCmd(
-    motor_target, 0.0f, robot::PITCH_KP, robot::PITCH_KD, robot::PITCH_SIGN * tff,
+    motor_target, 0.0f, cmd.pitch_kp, cmd.pitch_kd, robot::PITCH_SIGN * tff,
     rabcl::Can::DM3507_PMAX, rabcl::Can::DM3507_VMAX, rabcl::Can::DM3507_TMAX, data);
   FillFrame(robot::JOINTS[robot::PITCH].can_id, data, out);
   {
@@ -417,6 +439,10 @@ void Controller::Tick(int64_t now_us)
   cmd.load = comm_.GetMode(robot::LOAD, load) ? load : 0;
   uint8_t stabilize = 1;
   comm_.GetMode(robot::STABILIZE, stabilize);
+  uint8_t yaw_ff_mode = robot::TUNE_DEFAULT;
+  const bool yaw_ff_present = comm_.GetMode(robot::YAW_FF, yaw_ff_mode);
+  uint8_t imu_lead_mode = robot::TUNE_DEFAULT;
+  const bool imu_lead_present = comm_.GetMode(robot::IMU_LEAD, imu_lead_mode);
 
   // 途絶監視
   const int64_t rx_time_us = comm_.last_rx_time_us();
@@ -432,6 +458,31 @@ void Controller::Tick(int64_t now_us)
   }
   fire_pulse_us_ = cmd.fire ? robot::FIRE_PULSE_US : robot::FIRE_IDLE_US;
   load_mode_ = cmd.load;
+
+  // 首の調整用の値。途絶中は robot.hpp の値に戻し、調整用のモードは「受けていない」に、覚えている kp / kd は 0 に戻す
+  // （復帰したあと、調整用の値を送らない操作のノードで動かしても、前の値が残らない）
+  if (cmd.lost) {
+    comm_.ClearMode(robot::YAW_FF);
+    comm_.ClearMode(robot::IMU_LEAD);
+    comm_.ClearJointGains(robot::YAW);
+    comm_.ClearJointGains(robot::PITCH);
+  }
+  const bool tune_yaw = !cmd.lost && cmd.yaw_cmd_present;
+  const bool tune_pitch = !cmd.lost && cmd.pitch_cmd_present;
+  cmd.yaw_kp = TuneGain(tune_yaw, cmd.yaw_cmd.kp, robot::YAW_KP, robot::YAW_KP_MAX);
+  cmd.yaw_kd = TuneGain(tune_yaw, cmd.yaw_cmd.kd, robot::YAW_KD, robot::YAW_KD_MAX);
+  cmd.pitch_kp = TuneGain(tune_pitch, cmd.pitch_cmd.kp, robot::PITCH_KP, robot::PITCH_KP_MAX);
+  cmd.pitch_kd = TuneGain(tune_pitch, cmd.pitch_cmd.kd, robot::PITCH_KD, robot::PITCH_KD_MAX);
+  const float yaw_ff = TuneMode(
+    !cmd.lost && yaw_ff_present, yaw_ff_mode, robot::YAW_FF_MAX, 0.01f, robot::YAW_VEL_FF);
+  const float imu_lead_s = 0.001f * TuneMode(
+    !cmd.lost && imu_lead_present, imu_lead_mode, robot::IMU_LEAD_MAX_MS, 1.0f, robot::IMU_LEAD_MS);
+  // 視点の Yaw の指令が動く速さ。指令が無い間と途絶中は、前の角度を忘れる（戻った最初の 1 回で跳ばない）
+  if (tune_yaw) {
+    cmd.yaw_ff_rate = yaw_ff * yaw_cmd_rate_.Update(cmd.yaw_cmd.position, dt);
+  } else {
+    yaw_cmd_rate_.Reset();
+  }
 
   // フィードバックの鮮度: FEEDBACK_TIMEOUT_MS 止まった関節は「電源断」扱い。DM はイネーブルも落とす
   // （復電でフィードバックが戻ると 切 → 入 になり、脚は現在角から合わせ直す）
@@ -476,19 +527,21 @@ void Controller::Tick(int64_t now_us)
   // 普通の旋回（L2 / R2）では据え置き = 首は胴体と一緒に回る。
   // 車輪に電源が無い（回っていない）間は積分しない
   const ImuState imu = imu_.Get();
+  // IMU の値が遅れて届く分を、IMU の角速度で先へ進める（進める時間が 0 なら、そのまま）
+  const rabcl::Attitude imu_attitude = rabcl::BodyAttitude::Lead(imu.attitude, imu.gyro, imu_lead_s);
   attitude_.SetYawTracking(yaw_tracking);
   const bool use_imu = imu.valid && stabilize != 0;
   if (use_imu && !imu_used_) {
     // IMU が使えるようになった / 再初期化された / 安定化を入れた: IMU の yaw 基準（モード投入時 = 0）を
     // 今の推定に合わせて繋ぐ。これで切り替えや再初期化で砲塔が跳ばない
-    attitude_.AnchorImu(imu.attitude, rabcl::NeckAngles{imu.neck_yaw, imu.neck_pitch, 0.0f});
+    attitude_.AnchorImu(imu_attitude, rabcl::NeckAngles{imu.neck_yaw, imu.neck_pitch, 0.0f});
     last_imu_time_us_ = 0;
   }
   imu_used_ = use_imu;
   if (use_imu) {
     if (imu.time_us != last_imu_time_us_) {
       // 計測時刻の首角（ImuTask が入れる）。IMU は Yaw と Pitch の先（砲身側）なので両方引いて胴体の向きにする
-      attitude_.UpdateFromImu(imu.attitude, rabcl::NeckAngles{imu.neck_yaw, imu.neck_pitch, 0.0f});
+      attitude_.UpdateFromImu(imu_attitude, rabcl::NeckAngles{imu.neck_yaw, imu.neck_pitch, 0.0f});
       last_imu_time_us_ = imu.time_us;
     }
   } else if (cmd.wheels_powered) {

@@ -42,6 +42,8 @@ enum Mode : uint8_t
   SPEED,      // 0: 歩き, 1: 走り（速度の倍率は PC 側。ファームは保持するだけ）
   CHASSIS,    // 0: 通常, 1: 無限回転
   STABILIZE,  // 0: 首の安定化なし, 1: あり（既定）
+  YAW_FF,     // 調整用。0〜100: 首 Yaw の速度の目標の効き [%]。255 / 未受信: 既定（YAW_VEL_FF）
+  IMU_LEAD,   // 調整用。0〜100: IMU の向きを先へ進める時間 [ms]。255 / 未受信: 既定（IMU_LEAD_MS）
   MODE_COUNT
 };
 
@@ -183,6 +185,12 @@ constexpr float YAW_RAMP_RATE = 10.0f;
 // 最初 / 途絶からの復帰から、このフレーム数のフィードバックが来るまで Yaw のトルクを出さない。
 // 24V 投入直後の最初のフレームの角度が raw 0（−YAW_ZERO_OFFSET）で、ランプがそこに合って ±8 A のキックが出たため
 constexpr uint32_t YAW_SETTLE_FRAMES = 3;
+// 視点の Yaw の指令が動く速さを、D 項の速度の目標に足す割合（0〜1）。D 項は「関節の速度を 0 に近づける」向きに効くので、
+// 0 だと、視点を動かしている間は KD ÷ KP = 0.15 s 分だけ遅れる（走行の記録で、1.8 rad/s で 0.26 rad）。
+// 値は機体で決める（決めるまでは 0 = 入れない）
+constexpr float YAW_VEL_FF = 0.0f;
+// 指令の動く速さをならす時定数 [s]。指令（100 Hz）は制御の周期と同期していないので、差分は 0 と 2 倍を行き来する
+constexpr float YAW_VEL_FF_TAU = 0.03f;
 
 // 首 Pitch（DM3507、MIT 位置制御。beta の値）。関節角 = PITCH_SIGN × モータ角 + PITCH_ZERO_OFFSET（REP-103: 前が下がると正、水平が 0）。
 // モータのゼロは DMTool の SaveZero で見上げ側のストッパー（−15°）に合わせてある
@@ -193,6 +201,18 @@ constexpr float PITCH_KD = 0.4f;    // [Nm s/rad] MIT の減衰（0〜5）。機
 constexpr float PITCH_GRAVITY_FF = 0.0f;  // [Nm] tff = PITCH_GRAVITY_FF × sin(現在角)
 constexpr float PITCH_MIN = -PI_F / 12.0f;  // [rad] 見上げ −15°（URDF の pitch_joint と対）
 constexpr float PITCH_MAX = PI_F / 6.0f;    // [rad] 見下ろし +30°
+
+// 首の調整用の値。書き込み直さずに、PC から変えて試す（決めた値は、上の定数に入れる）。
+// - ゲイン: 首の JOINT_CMD の kp / kd が 0 より大きければ、その値を使う。0 なら上の定数。上限で切る
+// - モード YAW_FF / IMU_LEAD: 値が TUNE_DEFAULT か、受けていなければ、YAW_VEL_FF / IMU_LEAD_MS
+// 指令が途絶えたら、どれも定数の値に戻す（調整中の値で発振したまま保持しない）
+constexpr float YAW_KP_MAX = 6000.0f;
+constexpr float YAW_KD_MAX = 900.0f;
+constexpr float PITCH_KP_MAX = 16.0f;
+constexpr float PITCH_KD_MAX = 1.0f;
+constexpr uint8_t TUNE_DEFAULT = 255;
+constexpr uint8_t YAW_FF_MAX = 100;       // [%]
+constexpr uint8_t IMU_LEAD_MAX_MS = 100;  // [ms]
 
 // 車輪（DM2325、速度モード。beta の omni_drive）
 constexpr double WHEEL_D = 0.075;  // [m] 車輪径（φ75）
@@ -263,6 +283,10 @@ constexpr float IMU_GYRO_SIGN[3] = {-1.0f, 1.0f, 1.0f};
 constexpr uint8_t IMU_OPERATION_MODE = 0x08;    // IMU（加速度 + ジャイロ、磁気なし）
 constexpr bool IMU_USE_EXTERNAL_CRYSTAL = true;  // AE-BNO055-BO は XT1（FC-135 32.768 kHz）を XIN32/XOUT32 に実装（秋月の説明書の回路図）
 constexpr uint32_t IMU_SAMPLE_PERIOD_MS = 10;   // 融合出力 100 Hz
+// 胴体の向きを出すとき、IMU の向き（yaw / pitch）を、IMU の角速度 × この時間 だけ先へ進めてから使う [ms]。
+// PC の側の記録では、IMU の値が関節角より約 43 ms 遅れていて、視点を動かすと Pitch の関節の目標が行き過ぎる。
+// 値は機体で決める（決めるまでは 0 = 進めない）
+constexpr float IMU_LEAD_MS = 0.0f;
 constexpr uint32_t IMU_RESPONSE_TIMEOUT_MS = 20;
 constexpr uint32_t IMU_BOOT_WAIT_MS = 700;      // 電源投入 / ソフトリセットから最初の要求まで
 constexpr uint32_t IMU_CLOCK_SETTLE_MS = 20;
