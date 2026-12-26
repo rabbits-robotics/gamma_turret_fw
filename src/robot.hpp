@@ -160,14 +160,15 @@ constexpr float LEG_TEMP_LIMIT = 80.0f;   // [℃] ロータ温度
 
 // 首 Yaw（MHF5005、LK トルク指令。rabcl の AnglePid）
 constexpr float YAW_ZERO_OFFSET = 1.856f;  // [rad] エンコーダ 0 と機体前方のずれ。機体で実測（砲身を正面に手で合わせてエンコーダ 1.856。左に回すと増える）。首を組み替えたら測り直す
-// 砲塔を載せた状態で決めた値（KP / KD）。kd / kp の比は 0.15（beta は 0.12）。実測:
+// 砲塔を載せた状態で決めた値（KP / KD）。kd / kp の比は 0.2（beta は 0.12）。実測:
 //   50 / 5（モータ単体で合わせた値）は、砲塔の静摩擦（0.2〜0.8 A、位置で変わる）に負けて残差 0.3 rad
 //   500 / 50 は残差 0.045 rad で行き過ぎ、1000 / 150 は残差 0.03〜0.07 rad
 //   2000 / 300 は残差 0.02〜0.03 rad・振動なし。接地ではマウスの飛びで上限 400 に 40 % 張り付いた
-//   3000 / 450 は台上で静止残差 0.003 rad・発振なし（採用）
+//   3000 / 450 は台上で静止残差 0.003 rad・発振なし。YAW_VEL_FF を入れると、止めたあとに行き過ぎる（0.65 で、2 rad/s から 0.04 rad）
+//   3000 / 600 は YAW_VEL_FF と組み合わせても行き過ぎが小さく、台上で静止時の振動なし（採用）
 // beta の 5000 / 600 は、砲塔とギアが付いた状態では発振せず、モータ単体では激しく発振した
 constexpr float YAW_KP = 3000.0f;
-constexpr float YAW_KD = 450.0f;
+constexpr float YAW_KD = 600.0f;
 // 積分項。リーンで首の軸が傾くと、首の重さの偏りを支える 0.6〜1.0 A を P 項が出して、0.021 rad の残差が残った（水平では 0.013 rad）。
 // 静止摩擦と組み合わさって行ったり来たりしないよう、小さな誤差では積もらせない。大きな誤差と、出力が張り付いている間も積もらせない
 constexpr float YAW_KI = 10000.0f;        // [指令値 / (rad·s)] KP ÷ KI = 0.3 s。0.02 rad の残差なら、0.3 s で P 項と同じ大きさ（約 0.6 A）まで積もる
@@ -186,11 +187,12 @@ constexpr float YAW_RAMP_RATE = 10.0f;
 // 24V 投入直後の最初のフレームの角度が raw 0（−YAW_ZERO_OFFSET）で、ランプがそこに合って ±8 A のキックが出たため
 constexpr uint32_t YAW_SETTLE_FRAMES = 3;
 // 視点の Yaw の指令が動く速さを、D 項の速度の目標に足す割合（0〜1）。D 項は「関節の速度を 0 に近づける」向きに効くので、
-// 0 だと、視点を動かしている間は KD ÷ KP = 0.15 s 分だけ遅れる（走行の記録で、1.8 rad/s で 0.26 rad）。
-// 値は機体で決める（決めるまでは 0 = 入れない）
-constexpr float YAW_VEL_FF = 0.0f;
-// 指令の動く速さをならす時定数 [s]。指令（100 Hz）は制御の周期と同期していないので、差分は 0 と 2 倍を行き来する
-constexpr float YAW_VEL_FF_TAU = 0.03f;
+// 0 だと、視点を動かしている間は KD ÷ KP = 0.2 s 分だけ遅れる。大きくすると遅れは減り、止めたあとの行き過ぎと、電流の細かい波が増える。
+// 台上の実測（2 rad/s、KD 600）: 0.35 は遅れ 0.27 rad、0.55 は 0.19 rad で行き過ぎ 0.01 rad 以下、0.65 は 0.14 rad で行き過ぎ 0.03 rad
+constexpr float YAW_VEL_FF = 0.55f;
+// 指令の動く速さをならす時定数 [s]。指令（100 Hz）は制御の周期と同期していないので、差分は 0 と 2 倍を行き来する。
+// 短いと、その波が電流に出て首が細かく震える（0.03 で 2.1 A、0.06 で 1.4 A。YAW_VEL_FF 0.65 のとき）。長いと、止めたあとの行き過ぎが増える
+constexpr float YAW_VEL_FF_TAU = 0.06f;
 
 // 首 Pitch（DM3507、MIT 位置制御。beta の値）。関節角 = PITCH_SIGN × モータ角 + PITCH_ZERO_OFFSET（REP-103: 前が下がると正、水平が 0）。
 // モータのゼロは DMTool の SaveZero で見上げ側のストッパー（−15°）に合わせてある
@@ -221,13 +223,14 @@ constexpr float WHEEL_SIGN = 1.0f;  // beta は −1。gamma は 1:1 ギア 1 �
 constexpr float CHASSIS_ROT_SIGN = -1.0f;  // ミキサ（rabcl OmniDrive）へ渡す旋回 wz の符号。+1 だと、接地で wz +2.0 のとき胴体が右回りだった（首が +1.9 rad/s で視点を保った）ので反転（REP-103: 正 = 左回り）。並進は正しいので WHEEL_SIGN は触らない。ChassisWz()（胴体姿勢の積分）には掛けない。根本の原因は rabcl OmniDrive の式: 並進の項は車輪の正方向を時計回りの接線に取っているのに、旋回の項は全輪に +wz を足す（左回りを正にするなら −wz）
 constexpr float CHASSIS_VEL_MAX = 1.0f;  // [m/s] ファーム側の並進の上限（vx と vy の合成の大きさ。操作の上限は PC 側の launch）
 constexpr float CHASSIS_ROT_MAX = 3.0f;  // [rad/s]
-constexpr float WHEEL_VEL_MAX = 24.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 60 %（販売店の仕様。公式の資料では未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
+constexpr float WHEEL_VEL_MAX = 30.0f;   // [rad/s] 車輪 1 つの指令の上限。DM2325（1:25）の定格 380 rpm = 39.8 rad/s の 75 %（販売店の仕様。公式の資料では未確認）。超えるときは並進分だけ縮める（旋回は視点保持の前提なので保つ）
 // 車輪の加速の上限 [rad/s²]。車輪に送る直前で、4 輪をそろえて掛ける（rabcl WheelRamp）。0 にすると、なだらかにしない。
-// 38 は、直進 0.6 m/s（車輪 11.3 rad/s）まで 0.30 s、無限回転（車輪 17.5 rad/s）まで 0.46 s。車体の並進で約 2 m/s²。
+// 60 は、直進 0.6 m/s（車輪 11.3 rad/s）まで 0.19 s、無限回転（車輪 17.5 rad/s）まで 0.29 s。車体の並進で約 3 m/s²。
+// 38 では、動き出しの車輪トルクは 0.80 → 0.76 Nm とほとんど下がらず、止まるまでが 0.2 s 延びて鈍く感じた
 // モータ側の加速の頭打ち（実測で約 90 rad/s²）より緩くないと効かない。無限回転しながら並進すると、車輪の指令は
-// 正弦波で動き、最大で（WHEEL_VEL_MAX − 旋回分）× SPIN_SPEED = 26 rad/s² 要る。これより小さくすると、進む向きが遅れる
-constexpr float WHEEL_ACCEL_MAX = 38.0f;
-constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。旋回分の車輪 17.5 rad/s、残りで前進 0.34 m/s。回転中は、この速さを Yaw の D 項の速度の目標に入れる（入れないと、視点が KD / KP × 4.0 = 0.6 rad ずれる。接地の実測 0.52 rad）。突入のランプは入れない: 接地で突入したときの車輪トルクは最大 0.7 Nm で、定格 1.35 Nm に収まる
+// 正弦波で動き、最大で（WHEEL_VEL_MAX − 旋回分）× SPIN_SPEED = 50 rad/s² 要る。これより小さくすると、進む向きが遅れる
+constexpr float WHEEL_ACCEL_MAX = 60.0f;
+constexpr float SPIN_SPEED = 4.0f;       // [rad/s] 無限回転の旋回（一定）。旋回分の車輪 17.5 rad/s、残りで並進は、どの向きでも 0.47 m/s まで。回転中は、この速さを Yaw の D 項の速度の目標に入れる（入れないと、視点が KD / KP × 4.0 = 0.8 rad ずれる）。突入のランプは入れない: 接地で突入したときの車輪トルクは最大 0.7 Nm で、定格 1.35 Nm に収まる
 
 // 射出ローラー（ESC × 2、50 Hz サーボパルス）。起動直後から FIRE_IDLE_US（アーミング）。校正シーケンス（2000 → 1000 µs）は出さない:
 // BLHeli_S は範囲を保存するし、アーミング済みの ESC に 2000 µs を出すとフルスロットルになる（docs/superpowers/specs/2026-11-16-esc-pwm-design.md）
@@ -285,8 +288,8 @@ constexpr bool IMU_USE_EXTERNAL_CRYSTAL = true;  // AE-BNO055-BO は XT1（FC-13
 constexpr uint32_t IMU_SAMPLE_PERIOD_MS = 10;   // 融合出力 100 Hz
 // 胴体の向きを出すとき、IMU の向き（yaw / pitch）を、IMU の角速度 × この時間 だけ先へ進めてから使う [ms]。
 // PC の側の記録では、IMU の値が関節角より約 43 ms 遅れていて、視点を動かすと Pitch の関節の目標が行き過ぎる。
-// 値は機体で決める（決めるまでは 0 = 進めない）
-constexpr float IMU_LEAD_MS = 0.0f;
+// 台上の実測（2 rad/s で動かして止める）: 0 は Pitch が 0.05 rad 行き過ぎる。20 は行き過ぎなし。40 も行き過ぎないが、収まるのが遅い
+constexpr float IMU_LEAD_MS = 20.0f;
 constexpr uint32_t IMU_RESPONSE_TIMEOUT_MS = 20;
 constexpr uint32_t IMU_BOOT_WAIT_MS = 700;      // 電源投入 / ソフトリセットから最初の要求まで
 constexpr uint32_t IMU_CLOCK_SETTLE_MS = 20;
