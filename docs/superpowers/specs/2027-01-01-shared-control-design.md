@@ -98,30 +98,30 @@ rabcl が対応しているモータは、表に 1 行足せば使える。対�
 
 制御が CAN のバイト列まで作る、いまの形のまま移す案は採らない。モータごとの変換を各ファームウェアに書くことになり、共有できる量が減る。書き換えが増える分は、移す前後で同じバイト列が出ることを PC のテストで比べて防ぐ。
 
-### モータは、基底クラス `MotorBase` から作る
+### モータは、基底クラス `CanMotorBase` から作る
 
 rabcl の `component/` に、メーカーごとに派生クラスを置く（`DamiaoMotor`、`LkMotor`）。関節の表の 1 行は、派生クラスのモータと、使うバス、止める条件を持つ。
 
 ```cpp
-struct MotorFrame   // 仮名。送る ID も入れる（DAMIAO の速度指令は 0x200 + CAN ID）
+struct CanMotorFrame   // 送る ID も入れる（DAMIAO の速度指令は 0x200 + CAN ID）
 {
   uint32_t id;
   uint8_t data[8];
 };
 
-class MotorBase
+class CanMotorBase
 {
 public:
   // 関節角で受け渡す。向きとゼロ点はここで直す（全メーカー共通）
-  bool EncodeCommand(const JointCommand & command, MotorFrame & out) const;
+  bool EncodeCommand(const JointCommand & command, CanMotorFrame & out) const;
   bool DecodeFeedback(const uint8_t data[8], MotorState & state) const;
-  virtual void EncodeWakeUp(MotorFrame & out) const = 0;    // DAMIAO はイネーブル、LK は状態の読み出し
-  virtual bool EncodeDisable(MotorFrame & out) const = 0;   // 止めた関節に送り続ける
-  virtual void EncodeIdle(MotorFrame & out) const = 0;      // トルクを出さず、フィードバックだけ続ける
+  virtual void EncodeWakeUp(CanMotorFrame & out) const = 0;    // DAMIAO はイネーブル、LK は状態の読み出し
+  virtual bool EncodeDisable(CanMotorFrame & out) const = 0;   // 止めた関節に送り続ける
+  virtual void EncodeIdle(CanMotorFrame & out) const = 0;      // トルクを出さず、フィードバックだけ続ける
   virtual bool NeedsWakeUp(const JointStatus & status) const = 0;
 
 private:
-  virtual bool EncodeMotor(const JointCommand & command, MotorFrame & out) const = 0;
+  virtual bool EncodeMotor(const JointCommand & command, CanMotorFrame & out) const = 0;
   virtual bool DecodeMotor(const uint8_t data[8], MotorState & state) const = 0;
 };
 ```
@@ -134,11 +134,14 @@ private:
 - 指示の型の名前は `JointCommand`（仮名）にする。`MotorCommand` は、通信の型（`rabcl::protocol::MotorCommand`）と重なる
 - 向きとゼロ点は、基底クラスで直す。メーカーごとに書くと、符号の間違いが入りやすい
 - 共通の処理を持つので、名前は `Interface` ではなく `Base` にする
+- 名前に `Can` を付ける。送受信の型が「CAN の ID + 8 バイト」で、CAN でつなぐモータしか乗せられないため。`MotorBase` だと、ギアードモータやサーボの親にも見える。QDD は減速比の低い機構の分類で、通信の分け方とずれる（減速比 25 の DM2325 もこのクラスで扱う）ので、名前に使わない
+- PWM とエンコーダで動かすギアードモータ（`JGA25_370`）やサーボ、ESC は乗せない。変換する相手のバイト列が CAN ではないので、いまのクラスのままにする
+- RS485 のモータは、このクラスでは扱えない。使うときに、変換と送受信のクラスを別に足し、向き、ゼロ点、±π の計算を外へ出して共有する。制御、`JointCommand`、`JointStatus`、`JointMonitor` は通信を知らないので、そのまま使える。使う予定が無いうちは、`MotorBase` を上に置く 2 段の形にしない
 - 型番ごとの派生クラスは作らない。DAMIAO は型番が違っても通信の形が同じで、違うのは範囲の値とギア比だけなので、型番の指定で選ぶ
 - 中身は変換だけにする。最後に受けた角度、途絶、異常で止めたかどうかは、CAN を送受信する側が持つ
 - 1 つの関数の中でメーカーごとに振り分ける案は採らない。メーカーが増えるたびに、共通側を書き足すことになる
 
-進め方は、新しい形を足す → いまの `Can` と同じバイト列が出ることをテストで比べる → gamma_turret_fw を移して機体で確かめる → 試験モードも移す（`pitch_test` は rabcl_esp32 の送受信に Pitch だけの表で載せ、`leg_friction_test` は変換だけを `MotorBase` に替える）→ `Can` を消す。比べるバイト列には、MIT、速度、トルク、イネーブル、ディセーブル、状態の読み出し、ゲイン 0 の MIT を、送る ID も含めて入れる。フィードバックの読み取りでは、範囲の値とギア比を `Can` と比べる。向き、ゼロ点、±π、異常コードの処理は `Can` ではなく `can_sched.cpp` にあるので、下の「確かめ方と順番」の基準と比べる。`MotorInfo` と `Info` は ROS 2 の側がまだ使うので、残す。仮想関数の呼び出しが増えるので、移したあとに制御の周期を測る。
+進め方は、新しい形を足す → いまの `Can` と同じバイト列が出ることをテストで比べる → gamma_turret_fw を移して機体で確かめる → 試験モードも移す（`pitch_test` は rabcl_esp32 の送受信に Pitch だけの表で載せ、`leg_friction_test` は変換だけを `CanMotorBase` に替える）→ `Can` を消す。比べるバイト列には、MIT、速度、トルク、イネーブル、ディセーブル、状態の読み出し、ゲイン 0 の MIT を、送る ID も含めて入れる。フィードバックの読み取りでは、範囲の値とギア比を `Can` と比べる。向き、ゼロ点、±π、異常コードの処理は `Can` ではなく `can_sched.cpp` にあるので、下の「確かめ方と順番」の基準と比べる。`MotorInfo` と `Info` は ROS 2 の側がまだ使うので、残す。仮想関数の呼び出しが増えるので、移したあとに制御の周期を測る。
 
 ### 指示は、送る直前に制御へ聞く
 

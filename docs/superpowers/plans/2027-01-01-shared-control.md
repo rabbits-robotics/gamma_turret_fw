@@ -42,7 +42,7 @@
 | | `test/scenarios.cpp`、`test/test_baseline.cpp`、`test/test_rig.cpp` | 入力の並び、基準との比較、仕掛けそのもののテスト |
 | | `test/baseline/*.txt` | 基準 |
 | rabcl | `include/rabcl/utils/joint.hpp` | 指示、状態、答えの型 |
-| | `component/motor_base`、`damiao_motor`、`lk_motor` | バイト列と関節の値の変換 |
+| | `component/can_motor_base`、`damiao_motor`、`lk_motor` | バイト列と関節の値の変換 |
 | | `controller/joint_monitor` | 関節 1 つの途絶、枚数、切 → 入、止めるかどうか |
 | | `controller/neck_controller`、`omni_chassis`、`leg_suspension`、`feeder_sequence` | 首、オムニ 4 輪の足回り、4 本脚、装填。オムニと 4 本脚は gamma の形の機体と偽ファームだけが使い、倒立二輪の機体は使わない |
 
@@ -163,9 +163,9 @@ MSYS_NO_PATHCONV=1 docker exec ws_dev bash -lc 'cd ~/rabbits_ws && colcon build 
 
 どのタスクも、手順は同じ: テストを書く → 空の実装で失敗を見る → 実装 → rabcl のテストが全部合格（リンターも）→ README の `component/` か `controller/` の行に足す → 差分を見せ、承認を得てコミット。
 
-### タスク 3: 型と、`MotorBase`、`DamiaoMotor`、`LkMotor`
+### タスク 3: 型と、`CanMotorBase`、`DamiaoMotor`、`LkMotor`
 
-**ファイル:** 作成 `utils/joint.hpp`、`component/motor_base`、`damiao_motor`、`lk_motor`、`test/test_motor.cpp`
+**ファイル:** 作成 `utils/joint.hpp`、`component/can_motor_base`、`damiao_motor`、`lk_motor`、`test/test_motor.cpp`
 
 指示と状態の型（`utils/joint.hpp`）:
 
@@ -216,9 +216,9 @@ struct JointAnswer
 モータのクラス:
 
 ```cpp
-struct MotorFrame {uint32_t id; uint8_t data[8];};
+struct CanMotorFrame {uint32_t id; uint8_t data[8];};
 
-struct MotorConfig
+struct CanMotorConfig
 {
   uint32_t command_id;
   uint32_t feedback_id;
@@ -228,20 +228,20 @@ struct MotorConfig
   bool wrap_angle = false;   // 関節角を ±π に畳む
 };
 
-class MotorBase  // 公開する関数は設計書のとおり。加えて:
+class CanMotorBase  // 公開する関数は設計書のとおり。加えて:
 {
 public:
-  explicit MotorBase(const MotorConfig & config);
-  virtual ~MotorBase() = default;
+  explicit CanMotorBase(const CanMotorConfig & config);
+  virtual ~CanMotorBase() = default;
   bool IsValid() const;   // 起動時に見る。mode に対応し、ID が 11 bit 以内、sign が ±1
-  const MotorConfig & config() const;
+  const CanMotorConfig & config() const;
 private:
   virtual bool Supports(ControlMode mode) const = 0;
 };
 
 enum class DamiaoModel : uint8_t {DM2325, DM3507, DM4310};
-DamiaoMotor(const MotorConfig & config, DamiaoModel model);  // MIT と VELOCITY
-LkMotor(const MotorConfig & config);                         // TORQUE
+DamiaoMotor(const CanMotorConfig & config, DamiaoModel model);  // MIT と VELOCITY
+LkMotor(const CanMotorConfig & config);                         // TORQUE
 ```
 
 - 範囲の値とギア比は、いまの `Can` の定数を使う。`Can` を消すときに、`damiao_motor` へ移す
@@ -262,8 +262,8 @@ TEST(DamiaoMotor, RejectsTorqueMode);    // IsValid() が false、EncodeCommand 
 TEST(LkMotor, TorqueMatchesCan);         // 0、±1.9（→ ±1）、±800
 TEST(LkMotor, DecodeWrapsAngle);         // zero_offset −1.856、wrap_angle: raw 0 → −1.856、raw 65535 → 2π − 1.856 を畳んだ値
 TEST(LkMotor, WakeAndIdleReadState);     // どちらも 0x9C
-TEST(MotorBase, TableOfMixedMotors);     // LK、DM3507、DM2325 × 4、DM4310 × 4 を MotorBase * の配列で同じように扱える。全部 IsValid()
-TEST(MotorBase, NeedsWakeUp);            // DAMIAO と LK の条件を、rx_count、stale、tripped の組み合わせで
+TEST(CanMotorBase, TableOfMixedMotors);     // LK、DM3507、DM2325 × 4、DM4310 × 4 を CanMotorBase * の配列で同じように扱える。全部 IsValid()
+TEST(CanMotorBase, NeedsWakeUp);            // DAMIAO と LK の条件を、rx_count、stale、tripped の組み合わせで
 ```
 
 コミット: `feat: モータの基底クラスと DAMIAO、LK のクラスを追加`
