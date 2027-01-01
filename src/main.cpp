@@ -216,7 +216,7 @@ void LogPc(const Comm & comm, const Controller & controller)
 
 }  // namespace
 
-#if !defined(GAMMA_ST3215_TEST) && !defined(GAMMA_LEG_FRICTION_TEST)  // 試験モード（st3215_test.cpp、leg_friction_test.cpp）のときは通常の app_main を外す
+#if !defined(GAMMA_ST3215_TEST) && !defined(GAMMA_LEG_FRICTION_TEST) && !defined(GAMMA_PITCH_TEST)  // 試験モード（st3215_test.cpp、leg_friction_test.cpp、pitch_test.cpp）のときは通常の app_main を外す
 extern "C" void app_main(void)
 {
   ESP_LOGI(TAG, "gamma_turret_fw start (reset reason: %d)", static_cast<int>(esp_reset_reason()));
