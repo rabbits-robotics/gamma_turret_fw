@@ -233,7 +233,7 @@ class CanMotorBase  // 公開する関数は設計書のとおり。加えて:
 public:
   explicit CanMotorBase(const CanMotorConfig & config);
   virtual ~CanMotorBase() = default;
-  bool IsValid() const;   // 起動時に見る。mode に対応し、ID が 11 bit 以内、sign が ±1
+  bool IsValid() const;   // 起動時に見る。mode に対応し、送る ID（速度モードは 0x200 を足した値）が 11 bit 以内、sign が ±1
   const CanMotorConfig & GetConfig() const;
 private:
   virtual bool Supports(ControlMode mode) const = 0;
@@ -246,8 +246,8 @@ LkMotor(const CanMotorConfig & config);                         // TORQUE
 
 - 範囲の値とギア比は、いまの `Can` の定数を使う。`Can` を消すときに、`damiao_motor` へ移す
 - 速度モードの指令の ID は `0x200 + command_id`。イネーブルとディセーブルは `command_id`
-- `EncodeIdle` は、向きとゼロ点を通さない（モータ角 0、ゲイン 0）。`EncodeDisable` は、LK では `false`（いま使っていない）
-- LK のトルクは `static_cast<int16_t>` で切り捨てる（いまと同じ）
+- `EncodeIdle` は、向きとゼロ点を通さない（モータ角 0、ゲイン 0）。`EncodeDisable` は、LK ではモータ OFF（0x80）。実機では未確認なので、LK の関節に止める条件を付ける前に、台上で確かめる。その返事は、角度として読まない
+- LK のトルクは `static_cast<int16_t>` で切り捨てる（いまと同じ）。int16 の範囲を超える値は範囲で切り、数でない値は 0
 - DAMIAO の `error` は、`command_id` のビット 4〜7 を落とした値。`enabled` は 1、`fault` は 8 以上。LK は `enabled` がいつも true
 - `NeedsWakeUp`: DAMIAO は `!tripped`、LK は `rx_count == 0 || stale`
 
@@ -337,6 +337,7 @@ public:
 ```
 
 - 中身は `BuildYaw` / `BuildPitch` を順番どおりに移す。首の角度は、いまの `Gimbal`（引き算）を使う
+- 止めた関節は、ほかの条件より先に `DISABLE`（車輪と脚も同じ）
 - Yaw の D 項の速度の目標は `−body.yaw_rate + target.rate`
 - Yaw の出力は `target` が、なだらかにしたあとの関節角の目標、`command.torque` が切り捨てる前のトルク
 
@@ -381,18 +382,18 @@ class OmniChassis
 {
 public:
   explicit OmniChassis(const OmniChassisConfig & config);
-  static bool IsReady(const JointStatus & wheel);   // false なら送らない。計算より先に見る
   WheelSpeeds Distribute(const ChassisCommand & command, float neck_yaw) const;  // 状態を持たない
   // ここから下は、呼ぶ側で排他する
   void SetMode(bool spin, bool powered);          // 100 Hz
-  JointOutput Update(int wheel, const WheelSpeeds & goal, int64_t now_us);      // 経過時間は 4 輪で共通
+  JointOutput Update(int wheel, const WheelSpeeds & goal, const JointStatus & status, int64_t now_us);  // 経過時間は 4 輪で共通
   bool IsTrackingYaw() const;
   float GetYawRate() const;                       // 向きを追っていなければ 0
 };
 ```
 
 ```cpp
-TEST(OmniChassis, IsReadyNeedsFreshFeedback);
+TEST(OmniChassis, SkipsWithoutFreshFeedback);
+TEST(OmniChassis, TrippedAlwaysDisables);
 TEST(OmniChassis, LimitsDiagonalByNorm);        // vx = vy = 1、上限 1 → 1 / √2 ずつと同じ
 TEST(OmniChassis, KeepsRotationWhenSaturated);  // 無限回転 + 並進。4 輪の平均は旋回分のまま、最大が wheel_vel_max
 TEST(OmniChassis, SpinAddsToTurn);              // wz は先に上限で切り、そのあとに spin_speed を足す
@@ -461,6 +462,7 @@ class FeederSequence
 {
 public:
   FeederSequence(St3215Port & port, const FeederSequenceConfig & config);
+  bool IsValid() const;  // 起動時に見る。使えない設定なら、Step はサーボに触らない
   void Step(Feeder::Mode mode, bool command_lost, int64_t now_us);  // 10 ms ごと
   const FeederSequenceStatus & GetStatus() const;  // 中身は、いまの FeederTask::Counters と同じ項目
 };
