@@ -41,7 +41,7 @@
 | | `test/trace.hpp` / `.cpp` | 出力の記録、ハッシュ、基準との比較 |
 | | `test/scenarios.cpp`、`test/test_baseline.cpp`、`test/test_rig.cpp` | 入力の並び、基準との比較、仕掛けそのもののテスト |
 | | `test/baseline/*.txt` | 基準 |
-| rabcl | `include/rabcl/utils/joint.hpp` | 指示、状態、答えの型 |
+| rabcl | `include/rabcl/utils/joint.hpp` | 指示、状態、制御の出力の型 |
 | | `component/can_motor_base`、`damiao_motor`、`lk_motor` | バイト列と関節の値の変換 |
 | | `monitor/joint_monitor` | 関節 1 つの途絶、枚数、切 → 入、止めるかどうか |
 | | `controller/neck_controller`、`omni_chassis`、`leg_suspension`、`sequence/feeder_sequence` | 首、オムニ 4 輪の足回り、4 本脚、装填。オムニと 4 本脚は gamma の形の機体と偽ファームだけが使い、倒立二輪の機体は使わない |
@@ -204,7 +204,7 @@ struct JointStatus
 
 enum class JointAction : uint8_t {SKIP, IDLE, DISABLE, COMMAND};
 
-struct JointAnswer
+struct JointOutput
 {
   JointAction action = JointAction::SKIP;
   JointCommand command;
@@ -331,14 +331,14 @@ class NeckController
 {
 public:
   explicit NeckController(const NeckConfig & config);
-  JointAnswer AnswerYaw(const YawTarget & target, const BodyMotion & body, const JointStatus & yaw, int64_t now_us);
-  JointAnswer AnswerPitch(const PitchTarget & target, const Attitude & body, const JointStatus & pitch) const;
+  JointOutput UpdateYaw(const YawTarget & target, const BodyMotion & body, const JointStatus & yaw, int64_t now_us);
+  JointOutput UpdatePitch(const PitchTarget & target, const Attitude & body, const JointStatus & pitch) const;
 };
 ```
 
 - 中身は `BuildYaw` / `BuildPitch` を順番どおりに移す。首の角度は、いまの `Gimbal`（引き算）を使う
 - Yaw の D 項の速度の目標は `−body.yaw_rate + target.rate`
-- Yaw の答えは `target` が、なだらかにしたあとの関節角の目標、`command.torque` が切り捨てる前のトルク
+- Yaw の出力は `target` が、なだらかにしたあとの関節角の目標、`command.torque` が切り捨てる前のトルク
 
 ```cpp
 TEST(NeckController, YawWaitsForSettle);        // 1、2 枚目は IDLE。3 枚目の最初の指示は、目標がいまの角度で、P 項のトルクが 0
@@ -385,7 +385,7 @@ public:
   WheelSpeeds Distribute(const ChassisCommand & command, float neck_yaw) const;  // 状態を持たない
   // ここから下は、呼ぶ側で排他する
   void SetMode(bool spin, bool powered);          // 100 Hz
-  JointAnswer Advance(int wheel, const WheelSpeeds & goal, int64_t now_us);      // 経過時間は 4 輪で共通
+  JointOutput Update(int wheel, const WheelSpeeds & goal, int64_t now_us);      // 経過時間は 4 輪で共通
   bool IsTrackingYaw() const;
   float GetYawRate() const;                       // 向きを追っていなければ 0
 };
@@ -418,7 +418,7 @@ class LegSuspension
 {
 public:
   explicit LegSuspension(const LegSuspensionConfig & config);
-  JointAnswer Answer(int leg, const PoseCommand & pose, float neck_yaw, const JointStatus & status, int64_t now_us);
+  JointOutput Update(int leg, const PoseCommand & pose, float neck_yaw, const JointStatus & status, int64_t now_us);
 };
 ```
 
