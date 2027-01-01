@@ -61,9 +61,23 @@ CanScheduler::Counters CanScheduler::counters() const
   return {sent_, send_fail_, skipped_, enables_};
 }
 
+rabcl::DurationStats CanScheduler::TakeSlotDuration()
+{
+  portENTER_CRITICAL(&duration_lock_);
+  const rabcl::DurationStats stats = slot_duration_.Take();
+  portEXIT_CRITICAL(&duration_lock_);
+  return stats;
+}
+
 void CanScheduler::TimerCallback(void * arg)
 {
-  static_cast<CanScheduler *>(arg)->OnSlot();
+  auto * self = static_cast<CanScheduler *>(arg);
+  const int64_t start_us = esp_timer_get_time();
+  self->OnSlot();
+  const int64_t end_us = esp_timer_get_time();
+  portENTER_CRITICAL(&self->duration_lock_);
+  self->slot_duration_.Add(start_us, end_us);
+  portEXIT_CRITICAL(&self->duration_lock_);
 }
 
 void CanScheduler::OnSlot()

@@ -13,6 +13,8 @@
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+
+#include <rabcl/utils/duration_meter.hpp>
 #include <rabcl_esp32/can_bus.hpp>
 
 #include "comm.hpp"
@@ -39,6 +41,8 @@ public:
 
   esp_err_t Start();
   Counters counters() const;
+  // 1 スロットの処理にかかった時間（指令の計算と送信の登録まで）。前に呼んでからの分を返す
+  rabcl::DurationStats TakeSlotDuration();
 
 private:
   static void TimerCallback(void * arg);
@@ -58,6 +62,8 @@ private:
   volatile uint32_t send_fail_ = 0;
   volatile uint32_t skipped_ = 0;
   volatile uint32_t enables_ = 0;
+  portMUX_TYPE duration_lock_ = portMUX_INITIALIZER_UNLOCKED;
+  rabcl::DurationMeter slot_duration_;  // duration_lock_ で守る
 };
 
 class CanReceiver

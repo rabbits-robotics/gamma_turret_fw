@@ -86,7 +86,7 @@ void ControlTask(void * arg)
   }
 }
 
-void LogBus(const char * name, const CanBus & can, const CanScheduler & sched, const CanReceiver & rx)
+void LogBus(const char * name, const CanBus & can, CanScheduler & sched, const CanReceiver & rx)
 {
   const auto c = can.GetCounters();
   const auto s = sched.counters();
@@ -98,6 +98,10 @@ void LogBus(const char * name, const CanBus & can, const CanScheduler & sched, c
            st.state, st.tx_error_count, st.rx_error_count,
            static_cast<unsigned long>(c.bus_error), static_cast<unsigned long>(c.rx_dropped),
            static_cast<unsigned long>(c.bus_off), static_cast<unsigned long>(rx.unknown_frames()));
+  // 1 スロットの処理時間。2 本のバスが同じ esp_timer のタスクに載るので、足して 1 スロットの周期に収まるかを見る
+  const rabcl::DurationStats d = sched.TakeSlotDuration();
+  ESP_LOGI(TAG, "%s slot: mean=%lu max=%lu us n=%lu", name, static_cast<unsigned long>(d.mean_us),
+           static_cast<unsigned long>(d.max_us), static_cast<unsigned long>(d.count));
 }
 
 void LogLegs(const Controller & controller)
