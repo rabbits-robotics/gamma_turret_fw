@@ -245,6 +245,15 @@ void FirmwareRig::Run(int64_t duration_us)
   }
 }
 
+void FirmwareRig::Stall(int64_t duration_us)
+{
+  Check(duration_us % TICK_US == 0, "stall");
+  impl_->now_us += duration_us;
+  impl_->body.yaw = rabcl::Utils::WrapPi(
+    impl_->body.yaw + impl_->body_yaw_rate * (static_cast<float>(duration_us) / 1e6f));
+  fake_rtos::SetTime(impl_->now_us);
+}
+
 void FirmwareRig::SendPc(const uint8_t * data, size_t len)
 {
   auto & received = fake_io::Serial(board::PC_UART_PORT).received;
@@ -262,6 +271,11 @@ void FirmwareRig::ClearImu()
 {
   impl_->imu_running = false;
   impl_->imu.Set(ImuState{});
+}
+
+rabcl::Attitude FirmwareRig::body() const
+{
+  return impl_->body;
 }
 
 FakeMotor & FirmwareRig::motor(robot::Joint joint)

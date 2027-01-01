@@ -33,7 +33,11 @@ add_executable(gamma_turret_fw_test
   fakes/fake_rtos.cpp
   fakes/fake_servo.cpp
   firmware_rig.cpp
+  scenarios.cpp
+  trace.cpp
+  test_baseline.cpp
   test_rig.cpp
+  test_scenarios.cpp
 )
 # fakes を先頭に置き、本物のヘッダの代わりにする。ここに無いものは rabcl_esp32 のテストの偽物を使う
 target_include_directories(gamma_turret_fw_test PRIVATE
@@ -43,6 +47,10 @@ target_include_directories(gamma_turret_fw_test PRIVATE
   ${FW_SRC_DIR}
   ${FW_DIR}/components/rabcl/include
   ${FW_DIR}/components/rabcl_esp32/include
+)
+target_compile_definitions(gamma_turret_fw_test PRIVATE
+  BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/baseline"
+  TRACE_DIR="${CMAKE_CURRENT_BINARY_DIR}/trace"
 )
 target_compile_options(gamma_turret_fw_test PRIVATE -Wall -Wextra)
 target_link_libraries(gamma_turret_fw_test PRIVATE GTest::gtest_main Threads::Threads)

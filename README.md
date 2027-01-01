@@ -82,6 +82,21 @@ pio run --target upload --upload-port <ポート>   # 書き込み
 pio device monitor --port <ポート>              # コンソール
 ```
 
+### PC でのテスト
+
+制御の出力が、意図せずに変わっていないかを、機体なしで確かめる。`src/` をそのまま PC でビルドし、決まった入力を流して、CAN、PC への送信、ESC のパルス幅、装填サーボへの指令を、`test/baseline/` の記録と 1 ビットまで比べる。
+
+```bash
+cmake -S test -B build/host_test -G Ninja
+cmake --build build/host_test
+ctest --test-dir build/host_test --output-on-failure -j4
+```
+
+- cmake、ninja、C++ のコンパイラが要る（cmake と ninja は、PlatformIO が入れたものを使える）。初回は googletest を取得するのでネットワークが要る
+- 比べるのは、前と同じかどうかだけ。動きの良し悪しは分からない
+- 記録は Windows の g++ 15.2（MinGW）で作った。コンパイラが違うと、変えていなくても合わないことがある
+- 動きを変えると決めて変えたときは、`GAMMA_BASELINE_WRITE=1` を付けて ctest を流し、記録を書き直す
+
 ### ST3215 の試験モード
 
 装填サーボを単体で動かすための別ビルド。制御本体は起動せず、USB コンソールから 1 行のコマンドでサーボを操作する。コマンドの一覧は `h`。

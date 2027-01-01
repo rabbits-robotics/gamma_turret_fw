@@ -3,6 +3,9 @@
 #define TRACE_HPP_
 
 #include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "robot.hpp"
@@ -34,5 +37,15 @@ inline Stream CanStream(robot::Joint joint)
 {
   return static_cast<Stream>(static_cast<uint8_t>(Stream::CAN_FIRST) + joint);
 }
+
+const char * StreamName(Stream stream);
+
+// 列と、100 ms ごとの区切りの番号 → その中身のハッシュ（FNV-1a、32 bit）
+using Digest = std::map<std::pair<Stream, int64_t>, uint32_t>;
+
+Digest MakeDigest(const Trace & trace);
+bool ReadDigest(const std::string & path, Digest & digest);  // 無いか、読めなければ false
+bool WriteDigest(const std::string & path, const Digest & digest);
+bool WriteTrace(const std::string & path, const Trace & trace);  // 1 行に 1 つ: 時刻 [us]、列、中身（16 進）
 
 #endif  // TRACE_HPP_

@@ -34,7 +34,7 @@ private:
   float position_range_;  // DAMIAO の送る範囲 ±[rad]（モータ軸）
   float velocity_range_;
   float torque_range_;
-  bool powered_ = true;
+  bool powered_ = false;
   int boot_frames_ = 0;  // LK: 角度が 0 のままの残りの枚数
   uint8_t error_ = 0;
   float position_ = 0.0f;  // [rad] DAMIAO は ±範囲、LK は 0〜2π

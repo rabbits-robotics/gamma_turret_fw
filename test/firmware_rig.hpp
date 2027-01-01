@@ -26,10 +26,12 @@ public:
   FirmwareRig & operator=(const FirmwareRig &) = delete;
 
   void Run(int64_t duration_us);  // STEP_US ずつ進める
+  void Stall(int64_t duration_us);  // 何も動かさずに、時刻だけ進める（処理が止まった形。TICK_US の倍数）
   void SendPc(const uint8_t * data, size_t len);  // 次の 10 ms の枠で届く
   // 胴体の本当の向き。yaw は yaw_rate [rad/s] で進む。呼ぶと IMU が有効になり、10 ms ごとに、胴体の向き + 首の角度が入る
   void SetBody(const rabcl::Attitude & body, float yaw_rate);
   void ClearImu();
+  rabcl::Attitude body() const;  // いまの胴体の本当の向き
 
   FakeMotor & motor(robot::Joint joint);
   FakeServo & servo();
