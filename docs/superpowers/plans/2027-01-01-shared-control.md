@@ -43,10 +43,10 @@
 | | `test/baseline/*.txt` | 基準 |
 | rabcl | `include/rabcl/utils/joint.hpp` | 指示、状態、答えの型 |
 | | `component/can_motor_base`、`damiao_motor`、`lk_motor` | バイト列と関節の値の変換 |
-| | `controller/joint_monitor` | 関節 1 つの途絶、枚数、切 → 入、止めるかどうか |
-| | `controller/neck_controller`、`omni_chassis`、`leg_suspension`、`feeder_sequence` | 首、オムニ 4 輪の足回り、4 本脚、装填。オムニと 4 本脚は gamma の形の機体と偽ファームだけが使い、倒立二輪の機体は使わない |
+| | `monitor/joint_monitor` | 関節 1 つの途絶、枚数、切 → 入、止めるかどうか |
+| | `controller/neck_controller`、`omni_chassis`、`leg_suspension`、`sequence/feeder_sequence` | 首、オムニ 4 輪の足回り、4 本脚、装填。オムニと 4 本脚は gamma の形の機体と偽ファームだけが使い、倒立二輪の機体は使わない |
 
-rabcl の `.hpp` は `include/rabcl/`、`.cpp` は `src/`、テストは `test/test_<名前>.cpp` に置き、`CMakeLists.txt` の `RABCL_SRCS` と gtest の一覧に足す。
+rabcl のフォルダは、役割で分ける（rabcl の `docs/superpowers/specs/2027-01-01-directory-roles-design.md`）。`.hpp` は `include/rabcl/`、`.cpp` は `src/`、テストは `test/test_<名前>.cpp` に置き、`CMakeLists.txt` の `RABCL_SRCS` と gtest の一覧に足す。
 
 ## 第 1 部: 移す前の基準
 
@@ -161,7 +161,7 @@ TEST(FirmwareRig, SameInputSameOutput);     // 同じ入力を 2 回。記録が
 MSYS_NO_PATHCONV=1 docker exec ws_dev bash -lc 'cd ~/rabbits_ws && colcon build --packages-select rabcl && colcon test --packages-select rabcl && colcon test-result --test-result-base build/rabcl --verbose'
 ```
 
-どのタスクも、手順は同じ: テストを書く → 空の実装で失敗を見る → 実装 → rabcl のテストが全部合格（リンターも）→ README の `component/` か `controller/` の行に足す → 差分を見せ、承認を得てコミット。
+どのタスクも、手順は同じ: テストを書く → 空の実装で失敗を見る → 実装 → rabcl のテストが全部合格（リンターも）→ README の構成の表の、そのフォルダの行に足す → 差分を見せ、承認を得てコミット。
 
 ### タスク 3: 型と、`CanMotorBase`、`DamiaoMotor`、`LkMotor`
 
@@ -270,7 +270,7 @@ TEST(CanMotorBase, NeedsWakeUp);            // DAMIAO と LK の条件を、rx_c
 
 ### タスク 4: `JointMonitor`
 
-**ファイル:** 作成 `controller/joint_monitor`、`test/test_joint_monitor.cpp`
+**ファイル:** 作成 `monitor/joint_monitor`、`test/test_joint_monitor.cpp`
 
 ```cpp
 struct JointMonitorConfig
@@ -438,7 +438,7 @@ TEST(LegSuspension, SkippedSlotsDoNotJump);      // 1 s SKIP のあとも dt_max
 
 ### タスク 8: `FeederSequence`
 
-**ファイル:** 作成 `controller/feeder_sequence`、`test/fakes/fake_st3215.hpp`、`test/test_feeder_sequence.cpp`
+**ファイル:** 作成 `sequence/feeder_sequence`、`test/fakes/fake_st3215.hpp`、`test/test_feeder_sequence.cpp`
 
 ```cpp
 struct FeederSequenceConfig
@@ -496,6 +496,6 @@ TEST(FeederSequence, NoBurstAfterServoReturns);   // 見落としやすい所の
 | 4 | BNO055 のタスク。先に、このタスクの基準を足す | rabcl（値の型）、rabcl_esp32 |
 | 5 | オムニ 4 輪の足回り、4 本脚 | gamma_turret_fw |
 | 6 | 上位との通信 | rabcl、rabcl_esp32 |
-| 7 | 試験モード、rabbits_fake。使わなくなった `Can` を消す | 各リポジトリ |
+| 7 | 試験モード、rabbits_fake。rabcl の `controller/` に残るクラスを、役割ごとのフォルダへ移す。使わなくなった `Can` を消す | 各リポジトリ |
 
 首の角度を回転の計算に替えるのは、このあとの段階 3 で、分けて行う。
