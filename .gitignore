@@ -9,3 +9,6 @@ sdkconfig.*
 managed_components/
 dependencies.lock
 .superpowers/
+
+# PC で動かすテストのビルド
+build/
