@@ -234,7 +234,7 @@ public:
   explicit CanMotorBase(const CanMotorConfig & config);
   virtual ~CanMotorBase() = default;
   bool IsValid() const;   // 起動時に見る。mode に対応し、ID が 11 bit 以内、sign が ±1
-  const CanMotorConfig & config() const;
+  const CanMotorConfig & GetConfig() const;
 private:
   virtual bool Supports(ControlMode mode) const = 0;
 };
@@ -288,7 +288,7 @@ public:
   void OnFeedback(const MotorState & state, int64_t now_us);
   void CheckTimeout(int64_t now_us);   // 100 Hz の中で 1 回
   void ClearEnableEdge();
-  const JointStatus & status() const;
+  const JointStatus & GetStatus() const;
 };
 ```
 
@@ -381,18 +381,18 @@ class OmniChassis
 {
 public:
   explicit OmniChassis(const OmniChassisConfig & config);
-  static bool Ready(const JointStatus & wheel);   // false なら送らない。計算より先に見る
+  static bool IsReady(const JointStatus & wheel);   // false なら送らない。計算より先に見る
   WheelSpeeds Distribute(const ChassisCommand & command, float neck_yaw) const;  // 状態を持たない
   // ここから下は、呼ぶ側で排他する
   void SetMode(bool spin, bool powered);          // 100 Hz
   JointAnswer Advance(int wheel, const WheelSpeeds & goal, int64_t now_us);      // 経過時間は 4 輪で共通
-  bool tracks_yaw() const;
-  float yaw_rate() const;                         // 向きを追っていなければ 0
+  bool IsTrackingYaw() const;
+  float GetYawRate() const;                       // 向きを追っていなければ 0
 };
 ```
 
 ```cpp
-TEST(OmniChassis, ReadyNeedsFreshFeedback);
+TEST(OmniChassis, IsReadyNeedsFreshFeedback);
 TEST(OmniChassis, LimitsDiagonalByNorm);        // vx = vy = 1、上限 1 → 1 / √2 ずつと同じ
 TEST(OmniChassis, KeepsRotationWhenSaturated);  // 無限回転 + 並進。4 輪の平均は旋回分のまま、最大が wheel_vel_max
 TEST(OmniChassis, SpinAddsToTurn);              // wz は先に上限で切り、そのあとに spin_speed を足す
@@ -462,7 +462,7 @@ class FeederSequence
 public:
   FeederSequence(St3215Port & port, const FeederSequenceConfig & config);
   void Step(Feeder::Mode mode, bool command_lost, int64_t now_us);  // 10 ms ごと
-  const FeederSequenceStatus & status() const;  // 中身は、いまの FeederTask::Counters と同じ項目
+  const FeederSequenceStatus & GetStatus() const;  // 中身は、いまの FeederTask::Counters と同じ項目
 };
 ```
 
@@ -496,6 +496,6 @@ TEST(FeederSequence, NoBurstAfterServoReturns);   // 見落としやすい所の
 | 4 | BNO055 のタスク。先に、このタスクの基準を足す | rabcl（値の型）、rabcl_esp32 |
 | 5 | オムニ 4 輪の足回り、4 本脚 | gamma_turret_fw |
 | 6 | 上位との通信 | rabcl、rabcl_esp32 |
-| 7 | 試験モード、rabbits_fake。rabcl の `controller/` に残るクラスを、役割ごとのフォルダへ移す。使わなくなった `Can` を消す | 各リポジトリ |
+| 7 | 試験モード、rabbits_fake。rabcl の `controller/` に残るクラスを、役割ごとのフォルダへ移す。同時に、`MotionSequence` の小文字の関数（`step`、`moving`、`offset` など）を `GetXxx` / `IsXxx` にする。使わなくなった `Can` を消す | 各リポジトリ |
 
 首の角度を回転の計算に替えるのは、このあとの段階 3 で、分けて行う。
