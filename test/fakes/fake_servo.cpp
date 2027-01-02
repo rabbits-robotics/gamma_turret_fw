@@ -57,7 +57,7 @@ std::vector<uint8_t> FakeServo::OnPacket(const std::vector<uint8_t> & packet)
 
 void FakeServo::Advance(float dt)
 {
-  if (!torque() || remaining_ == 0.0f) {
+  if (!IsTorqueOn() || remaining_ == 0.0f) {
     return;
   }
   const float speed = Protocol::GetU16(regs_ + Protocol::REG_GOAL_SPEED);
@@ -78,12 +78,12 @@ void FakeServo::Jam()
   jam_position_ = position_;
 }
 
-uint8_t FakeServo::mode() const
+uint8_t FakeServo::GetMode() const
 {
   return regs_[Protocol::REG_MODE];
 }
 
-bool FakeServo::torque() const
+bool FakeServo::IsTorqueOn() const
 {
   return regs_[Protocol::REG_TORQUE_ENABLE] != 0;
 }
@@ -93,14 +93,14 @@ void FakeServo::Write(uint8_t reg, const uint8_t * data, uint8_t len)
   std::memcpy(regs_ + reg, data, len);
   if (reg == Protocol::REG_TORQUE_ENABLE) {
     remaining_ = 0.0f;
-  } else if (reg == Protocol::REG_ACC && len == 7 && torque()) {
+  } else if (reg == Protocol::REG_ACC && len == 7 && IsTorqueOn()) {
     remaining_ += Protocol::DecodeSigned(Protocol::GetU16(regs_ + Protocol::REG_GOAL_POSITION));
   }
 }
 
 void FakeServo::UpdatePresent()
 {
-  const bool step = mode() == static_cast<uint8_t>(Protocol::Mode::STEP);
+  const bool step = GetMode() == static_cast<uint8_t>(Protocol::Mode::STEP);
   const float absolute = std::fmod(std::fmod(position_, COUNTS_PER_TURN) + COUNTS_PER_TURN, COUNTS_PER_TURN);
   const auto present = static_cast<int16_t>(std::lround(step ? remaining_ : absolute));
   const bool stuck = jammed_ && remaining_ > 0.0f && position_ >= jam_position_;

@@ -72,10 +72,10 @@ public:
   void SendPc(const uint8_t * data, size_t len);   // 次の 10 ms の枠で届く
   void SetBody(const rabcl::Attitude & body, float yaw_rate);  // 胴体の本当の向き。yaw は yaw_rate で進む。呼ぶと IMU が有効になる
   void ClearImu();
-  FakeMotor & motor(robot::Joint joint);
-  FakeServo & servo();
-  int64_t now_us() const;
-  const Trace & trace() const;
+  FakeMotor & GetMotor(robot::Joint joint);
+  FakeServo & GetServo();
+  int64_t GetNowUs() const;
+  const Trace & GetTrace() const;
 };
 ```
 
@@ -249,7 +249,8 @@ LkMotor(const CanMotorConfig & config);                         // TORQUE
 - `EncodeIdle` は、向きとゼロ点を通さない（モータ角 0、ゲイン 0）。`EncodeDisable` は、LK ではモータ OFF（0x80）。実機では未確認なので、LK の関節に止める条件を付ける前に、台上で確かめる。その返事は、角度として読まない
 - LK のトルクは `static_cast<int16_t>` で切り捨てる（いまと同じ）。int16 の範囲を超える値は範囲で切り、数でない値は 0
 - DAMIAO の `error` は、`command_id` のビット 4〜7 を落とした値。`enabled` は 1、`fault` は 8 以上。LK は `enabled` がいつも true
-- `NeedsWakeUp`: DAMIAO は `!tripped`、LK は `rx_count == 0 || stale`
+- `NeedsWakeUp`: DAMIAO は `!tripped`、LK は `!tripped && (rx_count == 0 || stale)`。どちらも、止めた関節は起こさない
+- DAMIAO の ID は、下位 8 bit のビット 4 とビット 7 を 0 にする。1 だと、フィードバックの先頭バイトで状態と重なり、イネーブルか異常が読めない。`IsValid()` で弾く
 
 ```cpp
 TEST(DamiaoMotor, MitMatchesCan);        // 3 型番 × 位置、速度、kp、kd、トルクを範囲の −1.2〜1.2 倍で 11 点ずつ。8 バイトとも Can と同じ
@@ -468,7 +469,7 @@ public:
 };
 ```
 
-- `Task` の 1 周、`Connect`、`Drive`、`Recover`、`SendRecoveryMove` を順番どおりに移す。ログは出さない。rabcl_esp32 のタスクが、`status()` の変化を見て出す
+- `Task` の 1 周、`Connect`、`Drive`、`Recover`、`SendRecoveryMove` を順番どおりに移す。ログは出さない。rabcl_esp32 のタスクが、`GetStatus()` の変化を見て出す
 - `fake_st3215.hpp` は、レジスタを持ち、送られたバイト列に答える偽のサーボ。タスク 1 の `FakeServo` と同じ動きにする。置き換えのときに、gamma_turret_fw の側を消して、こちらを使う
 
 ```cpp
@@ -486,6 +487,8 @@ TEST(FeederSequence, NoBurstAfterServoReturns);   // 見落としやすい所の
 
 コミット: `feat: 装填の手順 FeederSequence を追加`
 
+止めた関節が止まり続けることは、モータ、`JointMonitor`、制御をつないだ `test_joint_stop.cpp` で、通して確かめる。
+
 ## 第 3 部: 置き換え（段階 1 の試験のあと。別の計画に書く）
 
 ここでは順番と合格の条件だけを決める。1 つ移すたびに、タスク 2 の基準と全部同じになることを見て、コミットを分け、その部分の台上の並びを 3 回流す。
@@ -499,5 +502,16 @@ TEST(FeederSequence, NoBurstAfterServoReturns);   // 見落としやすい所の
 | 5 | オムニ 4 輪の足回り、4 本脚 | gamma_turret_fw |
 | 6 | 上位との通信 | rabcl、rabcl_esp32 |
 | 7 | 試験モード、rabbits_fake。rabcl の `controller/` に残るクラスを、役割ごとのフォルダへ移す。同時に、`MotionSequence` の小文字の関数（`step`、`moving`、`offset` など）を `GetXxx` / `IsXxx` にする。使わなくなった `Can` を消す | 各リポジトリ |
+
+呼ぶ側（gamma_turret_fw と rabcl_esp32）が守ること:
+
+- モータと制御のクラスの `IsValid()` を、起動時に全部見る。`JointMonitor`、`NeckController`、`OmniChassis`、`LegSuspension`、`FeederSequence` にもある
+- クラスは排他を持たない。関節の状態はロックの中で写す。`OmniChassis::Update` と、`IsTrackingYaw`・`GetYawRate` は、同じロックの中で呼ぶ
+- `JointOutput` の `used_enable_edge` が true なら、`ClearEnableEdge` を呼ぶ
+- `MOTOR_COMMAND` に記録するのは `COMMAND` のときだけ。車輪の effort は 0 にする
+- `wheels_powered` は、フィードバックが 1 度でもあり途絶していない車輪が、1 つでもあれば true
+- 上位の指令が途絶えている間は、足回りの指令をゼロと false にする
+- 首の目標の NaN は、指令を受ける所で弾く
+- どの枠でモータを起こすかは、送信の順番を決める側（`CanScheduler`）に残す
 
 首の角度を回転の計算に替えるのは、このあとの段階 3 で、分けて行う。

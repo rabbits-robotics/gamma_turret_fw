@@ -46,7 +46,7 @@ TEST(FirmwareRig, SendsNothingToSilentMotorsButWakeUp)
   const std::vector<uint8_t> enable = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFC};
   const std::vector<uint8_t> read_state = {0x9C, 0, 0, 0, 0, 0, 0, 0};
   std::set<uint32_t> ids;
-  for (const Event & event : rig.trace()) {
+  for (const Event & event : rig.GetTrace()) {
     if (!IsCan(event)) {
       continue;
     }
@@ -67,7 +67,7 @@ TEST(FirmwareRig, WheelsRunAfterCommand)
     rig.Run(10 * MS);
   }
   float speed = 0.0f;
-  for (const Event & event : rig.trace()) {
+  for (const Event & event : rig.GetTrace()) {
     if (event.stream == CanStream(robot::WHEEL_FR) && CanId(event) == 0x243) {
       std::memcpy(&speed, event.data.data() + 5, sizeof(speed));
     }
@@ -81,7 +81,7 @@ TEST(FirmwareRig, SlotsAlternate)
   rig.Run(10 * MS);
   std::vector<Stream> can1;
   std::vector<Stream> can2;
-  for (const Event & event : rig.trace()) {
+  for (const Event & event : rig.GetTrace()) {
     if (IsCan(event)) {
       (event.stream <= CanStream(robot::PITCH) ? can1 : can2).push_back(event.stream);
     }
@@ -102,7 +102,7 @@ TEST(FirmwareRig, ReportsStatesToPc)
   rig.Run(1 * S);
   std::set<uint8_t> joints;
   int infos = 0;
-  for (const Event & event : rig.trace()) {
+  for (const Event & event : rig.GetTrace()) {
     if (event.stream == Stream::PC_JOINT_STATE) {
       rabcl::protocol::JointState states[rabcl::protocol::MAX_JOINT_STATES];
       uint8_t count = 0;
@@ -128,8 +128,8 @@ TEST(FirmwareRig, FeederConnects)
 {
   FirmwareRig rig;
   rig.Run(2 * S);
-  EXPECT_EQ(3, rig.servo().mode());
-  EXPECT_TRUE(rig.servo().torque());
+  EXPECT_EQ(3, rig.GetServo().GetMode());
+  EXPECT_TRUE(rig.GetServo().IsTorqueOn());
 }
 
 TEST(FirmwareRig, SameInputSameOutput)
@@ -142,7 +142,7 @@ TEST(FirmwareRig, SameInputSameOutput)
       SendChassisVel(rig, 0.3f, 0.2f, 1.0f);
       rig.Run(10 * MS);
     }
-    traces.push_back(rig.trace());
+    traces.push_back(rig.GetTrace());
   }
   ASSERT_GT(traces[0].size(), 1000u);
   ASSERT_EQ(traces[0].size(), traces[1].size());

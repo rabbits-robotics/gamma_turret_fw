@@ -18,7 +18,7 @@ TEST_P(Baseline, Matches)
 {
   FirmwareRig rig;
   RunScenario(GetParam(), rig);
-  const Digest actual = MakeDigest(rig.trace());
+  const Digest actual = MakeDigest(rig.GetTrace());
   ASSERT_FALSE(actual.empty());
   const std::string path = std::string(BASELINE_DIR) + "/" + GetParam() + ".txt";
   if (std::getenv("GAMMA_BASELINE_WRITE") != nullptr) {
@@ -45,7 +45,7 @@ TEST_P(Baseline, Matches)
   }
   std::filesystem::create_directories(TRACE_DIR);
   const std::string trace_path = std::string(TRACE_DIR) + "/" + GetParam() + ".txt";
-  WriteTrace(trace_path, rig.trace());
+  WriteTrace(trace_path, rig.GetTrace());
   ADD_FAILURE() << "全部の記録: " << trace_path;
 }
 

@@ -204,7 +204,7 @@ protected:
   const Trace & Run(const char * name)
   {
     RunScenario(name, rig_);
-    return rig_.trace();
+    return rig_.GetTrace();
   }
 
   FirmwareRig rig_;
@@ -442,7 +442,7 @@ TEST_F(Scenario, Feed)
   EXPECT_NEAR(10, steps, 1);  // 押し続けて 1 s
   EXPECT_GE(reverse_steps, 3);
   EXPECT_GE(recovery_backs, 1);
-  EXPECT_FALSE(rig_.servo().jammed());
+  EXPECT_FALSE(rig_.GetServo().IsJammed());
   EXPECT_EQ(0, late_steps);  // 応答が戻ったあと、溜まった分を出さない
-  EXPECT_TRUE(rig_.servo().torque());
+  EXPECT_TRUE(rig_.GetServo().IsTorqueOn());
 }

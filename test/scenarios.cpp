@@ -74,7 +74,7 @@ private:
 void SetPowered(FirmwareRig & rig, robot::Joint first, robot::Joint last, bool powered)
 {
   for (uint8_t j = first; j <= last; ++j) {
-    rig.motor(static_cast<robot::Joint>(j)).SetPowered(powered);
+    rig.GetMotor(static_cast<robot::Joint>(j)).SetPowered(powered);
   }
 }
 
@@ -124,7 +124,7 @@ void ReenableLeg(FirmwareRig & rig, Pilot & pilot)
 {
   pilot.pose.height = 0.2f;
   pilot.Hold(1300);
-  rig.motor(robot::LEG_FR).SetError(0);
+  rig.GetMotor(robot::LEG_FR).SetError(0);
   pilot.pose.height = 0.9f;
   pilot.Hold(2700);
 }
@@ -132,13 +132,13 @@ void ReenableLeg(FirmwareRig & rig, Pilot & pilot)
 void LegTrip(FirmwareRig & rig, Pilot & pilot)
 {
   pilot.Hold(1500);
-  rig.motor(robot::LEG_FR).SetTorque(robot::LEG_TORQUE_LIMIT + 0.5f);
-  rig.motor(robot::LEG_FL).SetTemperature(static_cast<uint8_t>(robot::LEG_TEMP_LIMIT) + 1);
-  rig.motor(robot::LEG_BR).SetError(0x0A);
+  rig.GetMotor(robot::LEG_FR).SetTorque(robot::LEG_TORQUE_LIMIT + 0.5f);
+  rig.GetMotor(robot::LEG_FL).SetTemperature(static_cast<uint8_t>(robot::LEG_TEMP_LIMIT) + 1);
+  rig.GetMotor(robot::LEG_BR).SetError(0x0A);
   pilot.Hold(1000);
   // 直って、電源が入り直しても、止まったまま
-  rig.motor(robot::LEG_FR).SetTorque(0.0f);
-  rig.motor(robot::LEG_FL).SetTemperature(30);
+  rig.GetMotor(robot::LEG_FR).SetTorque(0.0f);
+  rig.GetMotor(robot::LEG_FL).SetTemperature(30);
   SetPowered(rig, robot::LEG_FR, robot::LEG_BR, false);
   pilot.Hold(500);
   SetPowered(rig, robot::LEG_FR, robot::LEG_BR, true);
@@ -202,7 +202,7 @@ void SpinWith(FirmwareRig & rig, Pilot & pilot, bool imu)
   pilot.Hold(1000);
   pilot.modes[robot::CHASSIS] = 1;
   if (imu) {
-    rig.SetBody(rig.body(), robot::SPIN_SPEED);
+    rig.SetBody(rig.GetBody(), robot::SPIN_SPEED);
   }
   pilot.Hold(1500);
   pilot.vel = {0.5f, 0.0f, 0.0f};
@@ -210,7 +210,7 @@ void SpinWith(FirmwareRig & rig, Pilot & pilot, bool imu)
   pilot.modes[robot::CHASSIS] = 0;
   pilot.Hold(300);
   if (imu) {
-    rig.SetBody(rig.body(), 0.0f);
+    rig.SetBody(rig.GetBody(), 0.0f);
   }
   pilot.Hold(1700);
 }
@@ -231,9 +231,9 @@ void ImuSwitch(FirmwareRig & rig, Pilot & pilot)
   rig.SetBody({0.0f, 0.0f, 0.0f}, 0.0f);
   pilot.Hold(1000);
   pilot.modes[robot::CHASSIS] = 1;
-  rig.SetBody(rig.body(), robot::SPIN_SPEED);
+  rig.SetBody(rig.GetBody(), robot::SPIN_SPEED);
   pilot.Hold(1500);
-  rabcl::Attitude body = rig.body();
+  rabcl::Attitude body = rig.GetBody();
   rig.ClearImu();
   pilot.Hold(1000);
   body.yaw = rabcl::Utils::WrapPi(body.yaw + 1.0f);
@@ -260,7 +260,7 @@ void ViewLate(FirmwareRig & rig, Pilot & pilot)
   pilot.view = false;
   pilot.Hold(1000);
   const float encoder = 0.8f + robot::YAW_ZERO_OFFSET;
-  rig.motor(robot::YAW).SetRawPosition(
+  rig.GetMotor(robot::YAW).SetRawPosition(
     static_cast<uint16_t>(std::lround(encoder / (2.0f * robot::PI_F) * 65535.0f)));
   pilot.Hold(1000);
   pilot.view = true;
@@ -338,14 +338,14 @@ void Feed(FirmwareRig & rig, Pilot & pilot)
   load(2, 500);   // 逆転
   load(0, 500);
   load(1, 300);
-  rig.servo().Jam();
+  rig.GetServo().Jam();
   load(1, 1700);
   load(0, 1000);
   load(1, 500);
-  rig.servo().SetResponding(false);  // 押したまま応答が無くなり、離したあとに戻る
+  rig.GetServo().SetResponding(false);  // 押したまま応答が無くなり、離したあとに戻る
   load(1, 400);
   load(0, 600);
-  rig.servo().SetResponding(true);
+  rig.GetServo().SetResponding(true);
   load(0, 2000);
 }
 

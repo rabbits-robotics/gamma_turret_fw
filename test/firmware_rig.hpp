@@ -31,12 +31,12 @@ public:
   // 胴体の本当の向き。yaw は yaw_rate [rad/s] で進む。呼ぶと IMU が有効になり、10 ms ごとに、胴体の向き + 首の角度が入る
   void SetBody(const rabcl::Attitude & body, float yaw_rate);
   void ClearImu();
-  rabcl::Attitude body() const;  // いまの胴体の本当の向き
+  rabcl::Attitude GetBody() const;  // いまの胴体の本当の向き
 
-  FakeMotor & motor(robot::Joint joint);
-  FakeServo & servo();
-  int64_t now_us() const;
-  const Trace & trace() const;
+  FakeMotor & GetMotor(robot::Joint joint);
+  FakeServo & GetServo();
+  int64_t GetNowUs() const;
+  const Trace & GetTrace() const;
 
 private:
   struct Impl;

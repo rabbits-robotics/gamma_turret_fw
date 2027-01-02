@@ -273,27 +273,27 @@ void FirmwareRig::ClearImu()
   impl_->imu.Set(ImuState{});
 }
 
-rabcl::Attitude FirmwareRig::body() const
+rabcl::Attitude FirmwareRig::GetBody() const
 {
   return impl_->body;
 }
 
-FakeMotor & FirmwareRig::motor(robot::Joint joint)
+FakeMotor & FirmwareRig::GetMotor(robot::Joint joint)
 {
   return impl_->motors[joint];
 }
 
-FakeServo & FirmwareRig::servo()
+FakeServo & FirmwareRig::GetServo()
 {
   return impl_->servo;
 }
 
-int64_t FirmwareRig::now_us() const
+int64_t FirmwareRig::GetNowUs() const
 {
   return impl_->now_us;
 }
 
-const Trace & FirmwareRig::trace() const
+const Trace & FirmwareRig::GetTrace() const
 {
   return impl_->trace;
 }

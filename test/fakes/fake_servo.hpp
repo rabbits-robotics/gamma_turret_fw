@@ -15,10 +15,10 @@ public:
   void SetResponding(bool responding) {responding_ = responding;}
   // 正転の側に球が噛んだ。1 セルの半分より多く戻ると外れる
   void Jam();
-  bool jammed() const {return jammed_;}
-  uint8_t mode() const;
-  bool torque() const;
-  float position() const {return position_;}  // [count] 回ったぶんの合計
+  bool IsJammed() const {return jammed_;}
+  uint8_t GetMode() const;
+  bool IsTorqueOn() const;
+  float GetPosition() const {return position_;}  // [count] 回ったぶんの合計
 
 private:
   void Write(uint8_t reg, const uint8_t * data, uint8_t len);
